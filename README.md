@@ -7,21 +7,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![CI/CD](https://img.shields.io/badge/GitHub%20Actions-CI%2FCD-2088FF?logo=github-actions&logoColor=white)
 
-**Pathlit** is a full-stack, role-based **Job Portal & Applicant Tracking System** built with the MERN stack (MongoDB, Express.js, React 18, Node.js), featuring an **API Gateway & Service Discovery** layer, **Redis Cache-Aside** performance optimization, **Winston + Morgan** structured logging, **Server-Sent Events (SSE)** real-time notifications, **Docker & Docker Compose** containerization, and a **GitHub Actions CI/CD** pipeline.
-
-> **Academic Project:** Bachelor of Engineering (CSE) — BEE-II Project Proposal, **Chitkara University, Punjab**  
-> **Supervisor:** Ms. Anu Thind
-
----
-
-## Team Members
-
-| S. No. | Name | Roll Number | Core Ownership |
-| :---: | :--- | :---: | :--- |
-| 1 | **Ayushi Upadhyay** | `2410990190` | Candidate Experience (Job Discovery, Hiring Rounds, Post-Apply Skill Test, My Applications) |
-| 2 | **Pranjal Kwatra** | `2410990659` | Admin Dashboard, Core Express API Gateway, SSE Real-Time Alerts & E2E Test Suite |
-| 3 | **Rupali Mangla** | `2410990702` | Recruiter ATS, Drag-and-Drop Kanban Board, Blind Hiring Mode & MongoDB Schemas |
-| 4 | **Taniksha** | `2410991822` | Match % Engine, Profile Score Formula, Secure PDF Resume Uploads & JWT/RBAC Security |
+**Pathlit** is a full-stack, role-based **Job Portal & Applicant Tracking System (ATS)** built with the MERN stack (MongoDB, Express.js, React 18, Node.js). It brings candidates, recruiters, and platform administrators onto a unified platform featuring an **API Gateway & Service Discovery** layer, **Redis Cache-Aside** caching, **Winston + Morgan** structured logging, **Server-Sent Events (SSE)** real-time notifications, **Docker & Docker Compose** containerization, and a **GitHub Actions CI/CD** pipeline.
 
 ---
 
@@ -144,8 +130,8 @@ docker compose up --build
 
 ## Demo Accounts (Quick Switch)
 
-| Role | Name | Email | Password |
-| :--- | :--- | :--- | :--- |
-| **Candidate** | Ayushi | `ayushi0190.becse24@chitkara.edu.in` | `Password123!` |
-| **Recruiter** | Rupali | `recruiter@pathlit.local` | `Password123!` |
-| **Admin** | Pranjal | `admin@pathlit.local` | `Password123!` |
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| **Candidate** | `ayushi0190.becse24@chitkara.edu.in` | `Password123!` |
+| **Recruiter** | `recruiter@pathlit.local` | `Password123!` |
+| **Admin** | `admin@pathlit.local` | `Password123!` |
