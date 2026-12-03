@@ -1,6 +1,25 @@
+# Dependencies
 node_modules/
+
+# Environment variables
 .env
+.env.local
+.env.*.local
+
+# Uploads & Logs
+backend/uploads/*
+!backend/uploads/resumes/.gitkeep
 uploads/
-dist/
-.DS_Store
+backend/logs/
 *.log
+
+# Build & Database artifacts
+dist/
+frontend/dist/
+backend/mongo_data/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

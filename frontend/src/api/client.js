@@ -1,46 +1,25 @@
-const API_BASE = '/api';
+import { api, downloadAuthenticatedBlob } from '../services/api';
 
 export const apiClient = async (endpoint, options = {}) => {
-  const token =
-    localStorage.getItem('candidex_token') ||
-    localStorage.getItem('kuvora_token') ||
-    localStorage.getItem('talentpulse_token');
+  const method = (options.method || 'GET').toUpperCase();
+  const headers = options.headers || {};
+  let data = options.body;
 
-  const headers = {
-    ...options.headers,
-  };
-
-  if (!(options.body instanceof FormData)) {
-    headers['Content-Type'] = 'application/json';
-  }
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  if (typeof data === 'string') {
+    try {
+      data = JSON.parse(data);
+    } catch (e) {}
   }
 
   const config = {
-    ...options,
+    method,
+    url: endpoint,
     headers,
+    data,
   };
 
-  try {
-    const response = await fetch(`${API_BASE}${endpoint}`, config);
-
-    if (response.status === 401 && !endpoint.includes('/auth/login')) {
-    }
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      const errorMsg = data.message || `Request failed with status ${response.status}`;
-      const error = new Error(errorMsg);
-      error.status = response.status;
-      error.data = data;
-      throw error;
-    }
-
-    return data;
-  } catch (error) {
-    throw error;
-  }
+  return await api(config);
 };
+
+export { api, downloadAuthenticatedBlob };
+export default apiClient;

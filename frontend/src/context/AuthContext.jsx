@@ -1,26 +1,27 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { apiClient } from '../api/client';
+import { api } from '../services/api';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem('candidex_token') || localStorage.getItem('kuvora_token') || localStorage.getItem('talentpulse_token') || null);
+  const [token, setToken] = useState(() => localStorage.getItem('pathlit_token') || localStorage.getItem('candidex_token') || null);
   const [loading, setLoading] = useState(true);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => {
     const initializeAuth = async () => {
-      const storedToken = localStorage.getItem('candidex_token') || localStorage.getItem('kuvora_token') || localStorage.getItem('talentpulse_token');
+      const storedToken = localStorage.getItem('pathlit_token') || localStorage.getItem('candidex_token');
       if (storedToken) {
         try {
-          const res = await apiClient('/auth/me');
+          const res = await api.get('/auth/me');
           if (res.success && res.user) {
             setUser(res.user);
           } else {
             logout();
           }
         } catch (err) {
-          console.warn('[Auth] Session expired or invalid:', err.message);
+          console.warn('[Pathlit Auth] Session expired:', err.message);
           logout();
         }
       }
@@ -30,14 +31,37 @@ export const AuthProvider = ({ children }) => {
     initializeAuth();
   }, []);
 
-  const login = async (email, password) => {
-    const res = await apiClient('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
+  useEffect(() => {
+    if (!user || !token) return;
 
+    let eventSource;
+    try {
+      eventSource = new EventSource(`/api/notifications/stream?token=${token}`);
+      eventSource.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data && data.title) {
+            setUnreadNotifications((prev) => prev + 1);
+          }
+        } catch (e) {}
+      };
+
+      api.get('/notifications').then((res) => {
+        if (res.success) {
+          setUnreadNotifications(res.unreadCount || 0);
+        }
+      }).catch(() => {});
+    } catch (e) {}
+
+    return () => {
+      if (eventSource) eventSource.close();
+    };
+  }, [user, token]);
+
+  const login = async (email, password) => {
+    const res = await api.post('/auth/login', { email, password });
     if (res.success && res.token) {
-      localStorage.setItem('candidex_token', res.token);
+      localStorage.setItem('pathlit_token', res.token);
       setToken(res.token);
       setUser(res.user);
       return res.user;
@@ -45,13 +69,9 @@ export const AuthProvider = ({ children }) => {
   };
 
   const register = async (userData) => {
-    const res = await apiClient('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(userData),
-    });
-
+    const res = await api.post('/auth/register', userData);
     if (res.success && res.token) {
-      localStorage.setItem('candidex_token', res.token);
+      localStorage.setItem('pathlit_token', res.token);
       setToken(res.token);
       setUser(res.user);
       return res.user;
@@ -59,13 +79,9 @@ export const AuthProvider = ({ children }) => {
   };
 
   const demoLogin = async (role = 'candidate') => {
-    const res = await apiClient('/auth/demo-login', {
-      method: 'POST',
-      body: JSON.stringify({ role }),
-    });
-
+    const res = await api.post('/auth/demo-login', { role });
     if (res.success && res.token) {
-      localStorage.setItem('candidex_token', res.token);
+      localStorage.setItem('pathlit_token', res.token);
       setToken(res.token);
       setUser(res.user);
       return res.user;
@@ -73,27 +89,43 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    localStorage.removeItem('pathlit_token');
     localStorage.removeItem('candidex_token');
-    localStorage.removeItem('kuvora_token');
-    localStorage.removeItem('talentpulse_token');
     setToken(null);
     setUser(null);
   };
 
   const refreshUser = async () => {
     try {
-      const res = await apiClient('/auth/me');
+      const res = await api.get('/auth/me');
       if (res.success && res.user) {
         setUser(res.user);
       }
     } catch (err) {
-      console.warn('[Auth] Failed to refresh user:', err.message);
+      console.warn('[Pathlit Auth] Refresh failed:', err.message);
     }
+  };
+
+  const submitRecruiterDocument = async (documentFile) => {
+    const formData = new FormData();
+    formData.append('companyDocument', documentFile);
+    const res = await api.post('/auth/recruiter-document', formData);
+    await refreshUser();
+    return res;
+  };
+
+  const finishOnboarding = async () => {
+    try {
+      await api.post('/auth/onboarding-complete');
+      if (user) {
+        setUser({ ...user, onboardingCompleted: true });
+      }
+    } catch (err) {}
   };
 
   const toggleSavedJob = async (jobId) => {
     try {
-      const res = await apiClient(`/profile/save-job/${jobId}`, { method: 'POST' });
+      const res = await api.post(`/profile/save-job/${jobId}`);
       if (res.success && user) {
         setUser({
           ...user,
@@ -122,11 +154,15 @@ export const AuthProvider = ({ children }) => {
         user,
         token,
         loading,
+        unreadNotifications,
+        setUnreadNotifications,
         login,
         register,
         demoLogin,
         logout,
         refreshUser,
+        submitRecruiterDocument,
+        finishOnboarding,
         toggleSavedJob,
         isJobSaved,
       }}

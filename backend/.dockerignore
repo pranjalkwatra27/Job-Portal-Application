@@ -1,0 +1,7 @@
+node_modules
+mongo_data
+logs
+uploads/*
+.env
+.git
+*.log

@@ -1,14 +1,31 @@
-export const requestLogger = (req, res, next) => {
-  const start = Date.now();
-  const { method, originalUrl, ip } = req;
+import morgan from 'morgan';
+import { logger } from '../utils/logger.js';
 
-  res.on('finish', () => {
-    const duration = Date.now() - start;
-    const statusCode = res.statusCode;
-    const color = statusCode >= 500 ? '\x1b[31m' : statusCode >= 400 ? '\x1b[33m' : statusCode >= 300 ? '\x1b[36m' : '\x1b[32m';
-    const reset = '\x1b[0m';
-    console.log(`[HTTP] ${method} ${originalUrl} ${color}${statusCode}${reset} - ${duration}ms (IP: ${ip || '127.0.0.1'})`);
-  });
+morgan.token('request-id', (req) => req.requestId || '-');
+morgan.token('target-service', (req) => req.targetService || 'core-gateway');
 
-  next();
+const stream = {
+  write: (message) => {
+    const trimmed = message.trim();
+    try {
+      const parsed = JSON.parse(trimmed);
+      logger.http(`${parsed.method} ${parsed.url} ${parsed.status} - ${parsed.responseTimeMs}ms`, parsed);
+    } catch {
+      logger.http(trimmed);
+    }
+  },
 };
+
+export const requestLogger = morgan(
+  (tokens, req, res) =>
+    JSON.stringify({
+      requestId: tokens['request-id'](req, res),
+      service: tokens['target-service'](req, res),
+      method: tokens.method(req, res),
+      url: tokens.url(req, res),
+      status: Number(tokens.status(req, res) || 0),
+      responseTimeMs: Number(tokens['response-time'](req, res) || 0),
+      ip: tokens['remote-addr'](req, res) || '127.0.0.1',
+    }),
+  { stream }
+);

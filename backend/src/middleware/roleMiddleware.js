@@ -14,6 +14,20 @@ export const authorizeRoles = (...roles) => {
       });
     }
 
+    if (
+      req.user.role === 'recruiter' &&
+      roles.includes('recruiter') &&
+      req.user.recruiterVerification?.status &&
+      req.user.recruiterVerification?.status !== 'approved'
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: 'RECRUITER_VERIFICATION_REQUIRED',
+        status: req.user.recruiterVerification?.status || 'pending',
+        message: 'Your recruiter account must be approved before you can access hiring tools.',
+      });
+    }
+
     next();
   };
 };

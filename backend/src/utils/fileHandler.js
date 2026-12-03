@@ -1,47 +1,70 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const UPLOAD_PATH = path.resolve(__dirname, '../../uploads');
+export const RESUME_UPLOAD_PATH = path.resolve(__dirname, '../../uploads/resumes');
+export const COMPANY_DOCUMENT_UPLOAD_PATH = path.resolve(__dirname, '../../uploads/company-documents');
 
-if (!fs.existsSync(UPLOAD_PATH)) {
-  fs.mkdirSync(UPLOAD_PATH, { recursive: true });
+for (const directory of [RESUME_UPLOAD_PATH, COMPANY_DOCUMENT_UPLOAD_PATH]) {
+  if (!fs.existsSync(directory)) {
+    fs.mkdirSync(directory, { recursive: true });
+  }
 }
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, UPLOAD_PATH);
+    cb(null, RESUME_UPLOAD_PATH);
   },
   filename: (req, file, cb) => {
-    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    const sanitizedOriginal = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
-    const ext = path.extname(sanitizedOriginal);
-    cb(null, `resume-${uniqueSuffix}${ext}`);
+    const randomHex = crypto.randomBytes(16).toString('hex');
+    cb(null, `resume-${randomHex}.pdf`);
   },
 });
 
 const fileFilter = (req, file, cb) => {
-  const allowedMimes = [
-    'application/pdf',
-    'application/msword',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  ];
+  const ext = path.extname(file.originalname).toLowerCase();
+  const isPdfExt = ext === '.pdf';
+  const isPdfMime = file.mimetype === 'application/pdf';
 
-  if (allowedMimes.includes(file.mimetype)) {
+  if (isPdfExt && isPdfMime) {
     cb(null, true);
   } else {
-    cb(new Error('Invalid file type! Only PDF, DOC, and DOCX documents under 2MB are permitted.'), false);
+    cb(new Error('Invalid document format. Only PDF documents (.pdf) up to 5 MB are permitted.'), false);
   }
 };
 
-export const upload = multer({
+export const uploadResumeMiddleware = multer({
   storage,
   limits: {
-    fileSize: 2 * 1024 * 1024,
+    fileSize: 5 * 1024 * 1024,
   },
   fileFilter,
+});
+
+const companyDocumentStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, COMPANY_DOCUMENT_UPLOAD_PATH);
+  },
+  filename: (req, file, cb) => {
+    cb(null, `company-${crypto.randomBytes(16).toString('hex')}.pdf`);
+  },
+});
+
+const companyDocumentFilter = (req, file, cb) => {
+  if (path.extname(file.originalname).toLowerCase() === '.pdf' && file.mimetype === 'application/pdf') {
+    cb(null, true);
+  } else {
+    cb(new Error('Only PDF documents are accepted for company verification.'));
+  }
+};
+
+export const uploadCompanyDocumentMiddleware = multer({
+  storage: companyDocumentStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: companyDocumentFilter,
 });

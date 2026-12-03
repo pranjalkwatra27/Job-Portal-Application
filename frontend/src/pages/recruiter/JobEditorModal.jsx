@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from '../../components/common/Modal';
 import { apiClient } from '../../api/client';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Sparkles, Award, Clock } from 'lucide-react';
 
 export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
   const isEditing = Boolean(jobToEdit);
@@ -15,11 +15,17 @@ export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
   const [maxExp, setMaxExp] = useState(5);
   const [ctcMin, setCtcMin] = useState(15);
   const [ctcMax, setCtcMax] = useState(25);
+  const [slaDays, setSlaDays] = useState(7);
   const [skills, setSkills] = useState('');
   const [description, setDescription] = useState('');
   const [requirements, setRequirements] = useState('');
   const [responsibilities, setResponsibilities] = useState('');
   const [deadline, setDeadline] = useState('');
+
+  const [challengeEnabled, setChallengeEnabled] = useState(true);
+  const [challengeTitle, setChallengeTitle] = useState('Core Engineering Micro-Challenge');
+  const [challengeTimeLimit, setChallengeTimeLimit] = useState(20);
+  const [challengePassPercent, setChallengePassPercent] = useState(60);
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
@@ -35,6 +41,7 @@ export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
       setMaxExp(jobToEdit.maxExp || 5);
       setCtcMin(jobToEdit.ctcRange?.min || 10);
       setCtcMax(jobToEdit.ctcRange?.max || 20);
+      setSlaDays(jobToEdit.slaDays || 7);
       setSkills(Array.isArray(jobToEdit.skills) ? jobToEdit.skills.join(', ') : '');
       setDescription(jobToEdit.description || '');
       setRequirements(Array.isArray(jobToEdit.requirements) ? jobToEdit.requirements.join('\n') : '');
@@ -42,6 +49,13 @@ export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
         Array.isArray(jobToEdit.responsibilities) ? jobToEdit.responsibilities.join('\n') : ''
       );
       setDeadline(jobToEdit.deadline ? new Date(jobToEdit.deadline).toISOString().split('T')[0] : '');
+
+      if (jobToEdit.challenge) {
+        setChallengeEnabled(Boolean(jobToEdit.challenge.enabled));
+        setChallengeTitle(jobToEdit.challenge.title || 'Core Engineering Micro-Challenge');
+        setChallengeTimeLimit(jobToEdit.challenge.timeLimitMinutes || 20);
+        setChallengePassPercent(jobToEdit.challenge.passPercentage || 60);
+      }
     } else {
       setTitle('');
       setRole('');
@@ -52,11 +66,16 @@ export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
       setMaxExp(6);
       setCtcMin(18);
       setCtcMax(30);
+      setSlaDays(7);
       setSkills('React, Node.js, TypeScript, Express');
       setDescription('');
       setRequirements('');
       setResponsibilities('');
       setDeadline('');
+      setChallengeEnabled(true);
+      setChallengeTitle('Core Engineering Micro-Challenge');
+      setChallengeTimeLimit(20);
+      setChallengePassPercent(60);
     }
     setErrorMessage(null);
   }, [jobToEdit, isOpen]);
@@ -71,6 +90,30 @@ export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
     setLoading(true);
     setErrorMessage(null);
 
+    const defaultQuestions = [
+      {
+        id: 'q1',
+        prompt: 'In Node.js, which phase of the event loop executes callbacks registered with setImmediate()?',
+        options: ['Timers phase', 'Poll phase', 'Check phase', 'Close callbacks phase'],
+        correctOption: 2,
+        points: 10,
+      },
+      {
+        id: 'q2',
+        prompt: 'When indexing a MongoDB collection with an Equality, Sort, and Range query (ESR rule), what order must index keys follow?',
+        options: ['Range fields first, then Sort, then Equality', 'Equality fields first, then Sort, then Range', 'Sort fields first, then Equality, then Range', 'Order does not matter as long as all fields are present'],
+        correctOption: 1,
+        points: 10,
+      },
+      {
+        id: 'q3',
+        prompt: 'What is the primary mechanism to avoid memory exhaustion when streaming large files (like PDFs) in Express?',
+        options: ['fs.readFileSync into a global string buffer', 'fs.createReadStream piped to res via stream.pipeline', 'res.json with base64 encoding', 'Writing the file to temporary cookies'],
+        correctOption: 1,
+        points: 10,
+      },
+    ];
+
     const payload = {
       title: title.trim(),
       role: role.trim() || title.trim(),
@@ -79,6 +122,7 @@ export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
       workMode,
       minExp: Number(minExp),
       maxExp: Number(maxExp),
+      slaDays: Number(slaDays) || 7,
       ctcRange: {
         min: Number(ctcMin),
         max: Number(ctcMax),
@@ -90,6 +134,13 @@ export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
       requirements: requirements.split('\n').map((r) => r.trim()).filter(Boolean),
       responsibilities: responsibilities.split('\n').map((r) => r.trim()).filter(Boolean),
       deadline: deadline ? new Date(deadline) : undefined,
+      challenge: {
+        enabled: challengeEnabled,
+        title: challengeTitle,
+        timeLimitMinutes: Number(challengeTimeLimit) || 20,
+        passPercentage: Number(challengePassPercent) || 60,
+        questions: defaultQuestions,
+      },
     };
 
     try {
@@ -121,12 +172,12 @@ export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isEditing ? 'Edit Job Posting' : 'Publish New Job Opening'}
+      title={isEditing ? 'Edit Position' : 'Publish Opening to Pathlit'}
       maxWidth="max-w-3xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4 text-left">
         {errorMessage && (
-          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs flex items-center gap-2">
+          <div className="p-3 bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl text-xs flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -134,191 +185,271 @@ export const JobEditorModal = ({ isOpen, onClose, jobToEdit, onJobSaved }) => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Job Title *</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Position Title *
+            </label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Lead Frontend Engineer"
-              className="w-full text-xs border border-slate-200 rounded-lg p-2.5 focus-ring"
+              placeholder="e.g. Lead Full-Stack Architect"
+              className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Role / Designation *</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Role Track *
+            </label>
             <input
               type="text"
               required
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              placeholder="e.g. Frontend Engineer"
-              className="w-full text-xs border border-slate-200 rounded-lg p-2.5 focus-ring"
+              placeholder="e.g. Full-Stack Engineer"
+              className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Department</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Department
+            </label>
             <input
               type="text"
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
-              placeholder="e.g. Platform Architecture"
-              className="w-full text-xs border border-slate-200 rounded-lg p-2.5 focus-ring"
+              placeholder="e.g. Platform Engineering"
+              className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Work Location *</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Location *
+            </label>
             <input
               type="text"
               required
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="e.g. Bangalore, India"
-              className="w-full text-xs border border-slate-200 rounded-lg p-2.5 focus-ring"
+              className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Work Mode</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Work Arrangement
+            </label>
             <select
               value={workMode}
               onChange={(e) => setWorkMode(e.target.value)}
-              className="w-full text-xs border border-slate-200 rounded-lg p-2.5 focus-ring bg-white"
+              className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
             >
               <option value="Hybrid">Hybrid</option>
-
               <option value="Remote">Remote</option>
-
               <option value="On-site">On-site</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Application Deadline</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Anti-Ghosting SLA (Days)
+            </label>
             <input
-              type="date"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="w-full text-xs border border-slate-200 rounded-lg p-2 focus-ring"
+              type="number"
+              min="1"
+              max="30"
+              value={slaDays}
+              onChange={(e) => setSlaDays(e.target.value)}
+              className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2 border-t border-slate-100">
+        
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-slate-800">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Min Exp (Yrs)</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Min Exp (Yrs)
+            </label>
             <input
               type="number"
               min="0"
               value={minExp}
               onChange={(e) => setMinExp(e.target.value)}
-              className="w-full text-xs border border-slate-200 rounded-lg p-2 focus-ring"
+              className="w-full text-xs border border-slate-700 rounded-xl p-2 bg-slate-800 text-white"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Max Exp (Yrs)</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Max Exp (Yrs)
+            </label>
             <input
               type="number"
               min="0"
               value={maxExp}
               onChange={(e) => setMaxExp(e.target.value)}
-              className="w-full text-xs border border-slate-200 rounded-lg p-2 focus-ring"
+              className="w-full text-xs border border-slate-700 rounded-xl p-2 bg-slate-800 text-white"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Min CTC (LPA)</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Min CTC (₹ LPA)
+            </label>
             <input
               type="number"
               min="1"
               value={ctcMin}
               onChange={(e) => setCtcMin(e.target.value)}
-              className="w-full text-xs border border-slate-200 rounded-lg p-2 focus-ring"
+              className="w-full text-xs border border-slate-700 rounded-xl p-2 bg-slate-800 text-white"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Max CTC (LPA)</label>
-
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Max CTC (₹ LPA)
+            </label>
             <input
               type="number"
               min="1"
               value={ctcMax}
               onChange={(e) => setCtcMax(e.target.value)}
-              className="w-full text-xs border border-slate-200 rounded-lg p-2 focus-ring"
+              className="w-full text-xs border border-slate-700 rounded-xl p-2 bg-slate-800 text-white"
             />
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Required Skills (comma-separated) *
-          </label>
+        
+        <div className="p-4 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Award className="w-4 h-4 text-[#FFB020]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white">
+                Proof-of-Skill Micro-Challenge
+              </span>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={challengeEnabled}
+                onChange={(e) => setChallengeEnabled(e.target.checked)}
+                className="accent-[#FFB020] rounded"
+              />
+              <span>Attach Micro-Challenge</span>
+            </label>
+          </div>
 
+          {challengeEnabled && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-700/60">
+              <div className="sm:col-span-1">
+                <label className="block text-[11px] text-slate-400 mb-1">Challenge Title</label>
+                <input
+                  type="text"
+                  value={challengeTitle}
+                  onChange={(e) => setChallengeTitle(e.target.value)}
+                  className="w-full text-xs border border-slate-700 rounded-lg p-2 bg-slate-900 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Time Limit (Mins)</label>
+                <input
+                  type="number"
+                  min="5"
+                  max="60"
+                  value={challengeTimeLimit}
+                  onChange={(e) => setChallengeTimeLimit(e.target.value)}
+                  className="w-full text-xs border border-slate-700 rounded-lg p-2 bg-slate-900 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Passing Mark (%)</label>
+                <input
+                  type="number"
+                  min="30"
+                  max="100"
+                  value={challengePassPercent}
+                  onChange={(e) => setChallengePassPercent(e.target.value)}
+                  className="w-full text-xs border border-slate-700 rounded-lg p-2 bg-slate-900 text-white"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+            Required Skills (Comma separated) *
+          </label>
           <input
             type="text"
             required
             value={skills}
             onChange={(e) => setSkills(e.target.value)}
-            placeholder="e.g. React, Node.js, Express, MongoDB, Docker"
-            className="w-full text-xs border border-slate-200 rounded-lg p-2.5 focus-ring"
+            placeholder="React, TypeScript, Node.js, Express, MongoDB"
+            className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
           />
         </div>
 
+        
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Job Description *</label>
-
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+            Role Overview & Mission *
+          </label>
           <textarea
-            rows={4}
             required
+            rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Provide context regarding the engineering team, tech stack, and goals..."
-            className="w-full text-xs border border-slate-200 rounded-lg p-2.5 focus-ring"
+            className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
           />
         </div>
 
+        
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Key Requirements (One item per line)
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+            Core Responsibilities (One per line)
           </label>
-
           <textarea
-            rows={3}
+            rows={2}
+            value={responsibilities}
+            onChange={(e) => setResponsibilities(e.target.value)}
+            className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
+          />
+        </div>
+
+        
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+            Technical Requirements (One per line)
+          </label>
+          <textarea
+            rows={2}
             value={requirements}
             onChange={(e) => setRequirements(e.target.value)}
-            placeholder="3+ years React experience&#10;Deep understanding of REST APIs&#10;Knowledge of MongoDB indexing"
-            className="w-full text-xs border border-slate-200 rounded-lg p-2.5 focus-ring"
+            className="w-full text-xs sm:text-sm border border-slate-700 rounded-xl p-2.5 bg-slate-800 text-white focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
           />
         </div>
 
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
+        <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800"
+            className="px-4 py-2 text-xs text-slate-400 hover:text-white"
           >
             Cancel
           </button>
-
           <button
             type="submit"
             disabled={loading}
-            className="px-5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg shadow-sm transition-colors"
+            className="px-5 py-2.5 rounded-xl bg-[#FFB020] hover:bg-[#F59E0B] text-slate-950 font-heading font-bold text-xs shadow-md transition-all disabled:opacity-50"
           >
-            {loading ? 'Publishing...' : isEditing ? 'Save Changes' : 'Publish Opening'}
+            {loading ? 'Saving...' : isEditing ? 'Update Position' : 'Publish Opening'}
           </button>
         </div>
       </form>

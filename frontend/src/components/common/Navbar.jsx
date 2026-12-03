@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -14,25 +14,87 @@ import {
   Menu,
   X,
   ChevronDown,
+  Building2,
+  BookOpen,
+  PlusCircle,
   Sparkles,
+  Award,
+  Command,
 } from 'lucide-react';
-import { CandidexLogo } from './CandidexLogo';
+import { PathlitLogo } from './PathlitLogo';
+import { NotificationDrawer } from './NotificationDrawer';
+import { CommandPalette } from './CommandPalette';
 
 export const Navbar = () => {
   const { user, logout, demoLogin } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [candidatePersonaName, setCandidatePersonaName] = useState(
+    () => localStorage.getItem('pathlit_persona_candidate') || 'Ayushi'
+  );
+  const [recruiterPersonaName, setRecruiterPersonaName] = useState(
+    () => localStorage.getItem('pathlit_persona_recruiter') || 'Rupali'
+  );
+  const [adminPersonaName, setAdminPersonaName] = useState(
+    () => localStorage.getItem('pathlit_persona_admin') || 'Pranjal'
+  );
 
-  const isActive = (path) => location.pathname === path;
+  useEffect(() => {
+    if (user && user.name) {
+      const cleanName = user.name.split(' (')[0].trim();
+      if (user.role === 'candidate') {
+        setCandidatePersonaName(cleanName);
+        localStorage.setItem('pathlit_persona_candidate', cleanName);
+      } else if (user.role === 'recruiter') {
+        setRecruiterPersonaName(cleanName);
+        localStorage.setItem('pathlit_persona_recruiter', cleanName);
+      } else if (user.role === 'admin') {
+        setAdminPersonaName(cleanName);
+        localStorage.setItem('pathlit_persona_admin', cleanName);
+      }
+    }
+  }, [user]);
+
+  const isDemoEnabled = import.meta.env.VITE_DEMO_MODE === 'true';
+  const isRecruiterApproved =
+    user?.role !== 'recruiter' ||
+    !user.recruiterVerification?.status ||
+    user.recruiterVerification.status === 'approved';
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 15);
+    };
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const isActive = (path) => {
+    if (path === '/') return location.pathname === '/';
+    return location.pathname === path || location.pathname.startsWith(path + '/');
+  };
 
   const handleDemoSwitch = async (role) => {
     try {
       await demoLogin(role);
-      setRoleDropdownOpen(false);
-      if (role === 'candidate') navigate('/jobs');
+      setProfileDropdownOpen(false);
+      setMobileMenuOpen(false);
+      if (role === 'candidate') navigate('/dashboard');
       else if (role === 'recruiter') navigate('/recruiter/dashboard');
       else if (role === 'admin') navigate('/admin/analytics');
     } catch (err) {
@@ -41,402 +103,572 @@ export const Navbar = () => {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
-      <div className="bg-slate-900 text-slate-300 text-xs px-4 py-1.5 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-brand-600/30 text-brand-300 text-[11px] font-medium border border-brand-500/40">
-            Interactive Multi-Role ATS
-          </span>
+    <>
+      <header
+        className={`sticky top-0 z-40 transition-all duration-200 ${
+          scrolled
+            ? 'bg-[#0B1020]/95 backdrop-blur-md shadow-lg border-b border-[#1E293B]'
+            : 'bg-[#0B1020] border-b border-[#1E293B]'
+        }`}
+      >
+        
+        {isDemoEnabled && (
+          <div className="bg-[#070B16] text-slate-300 text-xs px-4 py-1.5 flex items-center justify-between border-b border-slate-900">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700">
+                <Sparkles className="w-3 h-3 mr-1 text-slate-400" />
+                Demo Mode Active
+              </span>
+              <span className="hidden sm:inline text-slate-400">
+                Current Role: <strong className="text-white capitalize">{user?.role || 'Visitor'}</strong> {user ? `(${user.name})` : '(Guest Mode)'}
+              </span>
+            </div>
 
-          <span className="hidden sm:inline text-slate-400">
-            Current Persona: <strong className="text-white capitalize">{user?.role || 'Guest'}</strong> ({user?.name || 'Not signed in'})
-          </span>
-        </div>
+            <div className="flex items-center gap-2">
+              <span className="hidden md:inline text-slate-400 text-[11px]">Quick Switch:</span>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden md:inline text-slate-400">Instant Demo Switch:</span>
+              <button
+                onClick={() => handleDemoSwitch('admin')}
+                className={`px-2.5 py-0.5 rounded text-[11px] font-medium transition-all ${
+                  user?.role === 'admin'
+                    ? 'bg-slate-200 text-slate-950 font-bold shadow-sm'
+                    : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white border border-slate-700/50'
+                }`}
+              >
+                Admin ({user?.role === 'admin' ? user.name.split(' (')[0].trim() : adminPersonaName})
+              </button>
 
-          <button
-            onClick={() => handleDemoSwitch('candidate')}
-            className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
-              user?.role === 'candidate' ? 'bg-brand-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            Candidate (David)
-          </button>
+              <button
+                onClick={() => handleDemoSwitch('recruiter')}
+                className={`px-2.5 py-0.5 rounded text-[11px] font-medium transition-all ${
+                  user?.role === 'recruiter'
+                    ? 'bg-slate-200 text-slate-950 font-bold shadow-sm'
+                    : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white border border-slate-700/50'
+                }`}
+              >
+                Recruiter ({user?.role === 'recruiter' ? user.name.split(' (')[0].trim() : recruiterPersonaName})
+              </button>
 
-          <button
-            onClick={() => handleDemoSwitch('recruiter')}
-            className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
-              user?.role === 'recruiter' ? 'bg-brand-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            Recruiter (Sarah)
-          </button>
+              <button
+                onClick={() => handleDemoSwitch('candidate')}
+                className={`px-2.5 py-0.5 rounded text-[11px] font-medium transition-all ${
+                  user?.role === 'candidate'
+                    ? 'bg-slate-200 text-slate-950 font-bold shadow-sm'
+                    : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white border border-slate-700/50'
+                }`}
+              >
+                Candidate ({user?.role === 'candidate' ? user.name.split(' (')[0].trim() : candidatePersonaName})
+              </button>
+            </div>
+          </div>
+        )}
 
-          <button
-            onClick={() => handleDemoSwitch('admin')}
-            className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
-              user?.role === 'admin' ? 'bg-brand-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            Admin (Alex)
-          </button>
-        </div>
-      </div>
+        
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-20">
+            
+            <div className="flex items-center gap-8">
+              <Link to="/" className="flex items-center group transition-transform duration-150 hover:scale-[1.01]">
+                <PathlitLogo size="md" />
+              </Link>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          <div className="flex items-center gap-8">
-            <Link to="/" className="flex items-center group">
-              <CandidexLogo size="md" />
-            </Link>
+              
+              <nav className="hidden lg:flex items-center gap-1 shrink-0">
+                <Link
+                  to="/"
+                  className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                    isActive('/') && location.pathname === '/'
+                      ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                  }`}
+                >
+                  Home
+                </Link>
 
-            <nav className="hidden md:flex items-center gap-1">
-              {(!user || user.role === 'candidate') && (
-                <>
+                
+                {user?.role === 'candidate' && (
                   <Link
-                    to="/jobs"
-                    className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                      isActive('/jobs')
-                        ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    to="/dashboard"
+                    className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                      isActive('/dashboard') || isActive('/candidate/dashboard')
+                        ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
                     }`}
                   >
-                    <Search className="h-4 w-4" />
-                    Find Jobs
+                    Dashboard
                   </Link>
+                )}
 
-                  {user && (
+                
+                {user?.role === 'recruiter' && isRecruiterApproved && (
+                  <>
+                    <Link
+                      to="/recruiter/dashboard"
+                      className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                        isActive('/recruiter/dashboard')
+                          ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                      }`}
+                    >
+                      Dashboard
+                    </Link>
+                    <Link
+                      to="/recruiter/jobs"
+                      className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                        isActive('/recruiter/jobs')
+                          ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                      }`}
+                    >
+                      My Jobs
+                    </Link>
+                    <Link
+                      to="/recruiter/applicants"
+                      className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                        isActive('/recruiter/applicants')
+                          ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                      }`}
+                    >
+                      Applicants
+                    </Link>
+                  </>
+                )}
+
+                
+                {user?.role === 'admin' && (
+                  <>
+                    <Link
+                      to="/admin/analytics"
+                      className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                        isActive('/admin/analytics') || isActive('/admin/dashboard')
+                          ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                      }`}
+                    >
+                      Analytics
+                    </Link>
+                    <Link
+                      to="/admin/jobs"
+                      className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                        isActive('/admin/jobs')
+                          ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                      }`}
+                    >
+                      Approve Jobs
+                    </Link>
+                    <Link
+                      to="/admin/verifications"
+                      className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                        isActive('/admin/verifications')
+                          ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                      }`}
+                    >
+                      Recruiter Approvals
+                    </Link>
+                    <Link
+                      to="/admin/users"
+                      className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                        isActive('/admin/users')
+                          ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                      }`}
+                    >
+                      Users
+                    </Link>
+                  </>
+                )}
+
+                
+                <Link
+                  to="/jobs"
+                  className={`px-3 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                    isActive('/jobs')
+                      ? 'text-white bg-slate-800/90 font-semibold shadow-sm border border-slate-700/80'
+                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50'
+                  }`}
+                >
+                  Find Jobs
+                </Link>
+
+              </nav>
+            </div>
+
+            
+            <div className="flex items-center gap-2.5 shrink-0">
+              
+              <button
+                onClick={() => setCommandPaletteOpen(true)}
+                className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 text-xs transition-all whitespace-nowrap shrink-0"
+                title="Search anything (Ctrl+K)"
+              >
+                <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="hidden xl:inline">Search...</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-700">
+                  ⌘K
+                </kbd>
+              </button>
+
+              
+              {user?.role === 'candidate' && (
+                <div className="hidden md:flex items-center gap-1 mr-1 border-r border-[#1E293B] pr-3 shrink-0">
+                  <Link
+                    to="/applications"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                      isActive('/applications')
+                        ? 'text-white bg-slate-800 border border-slate-700/60'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    My Applications
+                  </Link>
+                  <Link
+                    to="/saved-jobs"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                      isActive('/saved-jobs')
+                        ? 'text-white bg-slate-800 border border-slate-700/60'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+                    }`}
+                  >
+                    <Bookmark className="w-3.5 h-3.5" />
+                    Saved
+                  </Link>
+                </div>
+              )}
+
+              
+              {user && <NotificationDrawer />}
+
+              
+              {(user?.role === 'recruiter' && isRecruiterApproved) && (
+                <button
+                  onClick={() => navigate('/recruiter/jobs?action=create')}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-slate-950 bg-slate-100 hover:bg-white shadow-sm border border-slate-200 transition-all active:scale-[0.98] whitespace-nowrap shrink-0"
+                >
+                  <PlusCircle className="w-4 h-4 shrink-0" />
+                  <span>Post a Job</span>
+                </button>
+              )}
+
+              
+              {user ? (
+                <div className="relative">
+                  <button
+                    onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
+                    className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl border border-slate-800 hover:border-slate-700 bg-slate-900/90 hover:bg-slate-800/80 transition-all text-left"
+                    aria-expanded={profileDropdownOpen}
+                  >
+                    <div className="h-8 w-8 rounded-lg bg-slate-700 text-slate-100 font-heading font-extrabold flex items-center justify-center text-xs shrink-0 border border-slate-600">
+                      {user.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="hidden md:block text-left pr-1">
+                      <p className="text-xs font-semibold text-slate-100 whitespace-nowrap leading-none">{user.name}</p>
+                      <p className="text-[10px] font-medium text-slate-400 capitalize leading-none mt-1.5">{user.role}</p>
+                    </div>
+                    <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
+                  </button>
+
+                  {profileDropdownOpen && (
                     <>
-                      <Link
-                        to="/applications"
-                        className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                          isActive('/applications')
-                            ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
-                      >
-                        <FileText className="h-4 w-4" />
-                        My Applications
-                      </Link>
+                      <div className="fixed inset-0 z-40 bg-transparent" onClick={() => setProfileDropdownOpen(false)} />
 
-                      <Link
-                        to="/saved-jobs"
-                        className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                          isActive('/saved-jobs')
-                            ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
-                      >
-                        <Bookmark className="h-4 w-4" />
-                        Saved
-                      </Link>
+                      <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#0E152A] py-2 shadow-2xl border border-[#1E293B] z-50 animate-in fade-in slide-in-from-top-2 duration-150 text-slate-100">
+                        <div className="px-4 py-3 border-b border-slate-800 bg-slate-900/60 rounded-t-2xl">
+                          <p className="text-xs font-bold text-white whitespace-nowrap truncate">{user.name}</p>
+                          <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
+                          <span className="inline-block mt-1.5 px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wider bg-slate-800 text-slate-300 border border-slate-700">
+                            {user.role} workspace
+                          </span>
+                        </div>
 
-                      <Link
-                        to="/profile"
-                        className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                          isActive('/profile')
-                            ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
-                      >
-                        <User className="h-4 w-4" />
-                        Profile
-                      </Link>
+                        
+                        {user.role === 'candidate' && (
+                          <div className="py-1">
+                            <Link
+                              to="/dashboard"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <LayoutDashboard className="h-4 w-4 text-slate-300" />
+                              My Dashboard
+                            </Link>
+                            <Link
+                              to="/profile"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <User className="h-4 w-4 text-slate-400" />
+                              My Profile & Score
+                            </Link>
+                            {user.username && (
+                              <Link
+                                to={`/p/${user.username}`}
+                                target="_blank"
+                                onClick={() => setProfileDropdownOpen(false)}
+                                className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-teal-400 hover:bg-slate-800 transition-colors"
+                              >
+                                <Award className="h-4 w-4 text-teal-400" />
+                                View Public Profile
+                              </Link>
+                            )}
+                            <Link
+                              to="/applications"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <FileText className="h-4 w-4 text-slate-400" />
+                              My Applications
+                            </Link>
+                          </div>
+                        )}
+
+                        
+                        {user.role === 'recruiter' && isRecruiterApproved && (
+                          <div className="py-1">
+                            <Link
+                              to="/recruiter/dashboard"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <LayoutDashboard className="h-4 w-4 text-slate-300" />
+                              Recruiter Dashboard
+                            </Link>
+                            <Link
+                              to="/recruiter/applicants"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <Users className="h-4 w-4 text-slate-400" />
+                              Applicants
+                            </Link>
+                            <Link
+                              to="/recruiter/jobs"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <Briefcase className="h-4 w-4 text-slate-400" />
+                              My Jobs
+                            </Link>
+                          </div>
+                        )}
+
+                        
+                        {user.role === 'admin' && (
+                          <div className="py-1">
+                            <Link
+                              to="/admin/verifications"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <Building2 className="h-4 w-4 text-indigo-400" />
+                              Recruiter Approvals
+                            </Link>
+                            <Link
+                              to="/admin/analytics"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <Shield className="h-4 w-4 text-slate-300" />
+                              System Health & Stats
+                            </Link>
+                            <Link
+                              to="/admin/jobs"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <Briefcase className="h-4 w-4 text-slate-400" />
+                              Approve Jobs
+                            </Link>
+                            <Link
+                              to="/admin/users"
+                              onClick={() => setProfileDropdownOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+                            >
+                              <Users className="h-4 w-4 text-slate-400" />
+                              User Directory
+                            </Link>
+                          </div>
+                        )}
+
+                        <button
+                          onClick={() => {
+                            setProfileDropdownOpen(false);
+                            logout();
+                            navigate('/');
+                          }}
+                          className="w-full flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 text-left transition-colors border-t border-slate-800 rounded-b-2xl"
+                        >
+                          <LogOut className="h-4 w-4 text-rose-400" />
+                          Sign Out
+                        </button>
+                      </div>
                     </>
                   )}
-                </>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Link
+                    to="/login"
+                    className="px-4 py-2 text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800 rounded-xl transition-colors"
+                  >
+                    Sign In
+                  </Link>
+
+                  <Link
+                    to="/register"
+                    className="px-4 py-2 text-xs font-heading font-bold text-slate-950 bg-slate-100 hover:bg-white rounded-xl shadow-sm border border-slate-200 transition-all"
+                  >
+                    Create Account
+                  </Link>
+                </div>
               )}
 
-              {user?.role === 'recruiter' && (
-                <>
-                  <Link
-                    to="/recruiter/dashboard"
-                    className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                      isActive('/recruiter/dashboard')
-                        ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <LayoutDashboard className="h-4 w-4" />
-                    Overview
-                  </Link>
-
-                  <Link
-                    to="/recruiter/jobs"
-                    className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                      isActive('/recruiter/jobs')
-                        ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Briefcase className="h-4 w-4" />
-                    Manage Jobs
-                  </Link>
-
-                  <Link
-                    to="/recruiter/applicants"
-                    className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                      isActive('/recruiter/applicants')
-                        ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Users className="h-4 w-4" />
-                    Applicant Pipeline
-                  </Link>
-
-                  <Link
-                    to="/jobs"
-                    className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-800"
-                  >
-                    Public Job Board
-                  </Link>
-                </>
-              )}
-
-              {user?.role === 'admin' && (
-                <>
-                  <Link
-                    to="/admin/analytics"
-                    className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                      isActive('/admin/analytics')
-                        ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <LayoutDashboard className="h-4 w-4" />
-                    Platform Analytics
-                  </Link>
-
-                  <Link
-                    to="/admin/jobs"
-                    className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                      isActive('/admin/jobs')
-                        ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Briefcase className="h-4 w-4" />
-                    Job Moderation
-                  </Link>
-
-                  <Link
-                    to="/admin/users"
-                    className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                      isActive('/admin/users')
-                        ? 'text-brand-600 bg-brand-50/60 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Shield className="h-4 w-4" />
-                    User Directory
-                  </Link>
-                </>
-              )}
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {user ? (
-              <div className="relative">
-                <button
-                  onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                  className="flex items-center gap-2.5 p-1.5 rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition-all text-left"
-                >
-                  <div className="h-8 w-8 rounded-full bg-slate-100 border border-slate-200 text-brand-700 font-semibold flex items-center justify-center text-xs">
-                    {user.name.charAt(0).toUpperCase()}
-                  </div>
-
-                  <div className="hidden sm:block text-left pr-1">
-                    <p className="text-xs font-semibold text-slate-800 leading-tight">{user.name}</p>
-
-                    <p className="text-[11px] text-slate-500 capitalize">{user.role}</p>
-                  </div>
-
-                  <ChevronDown className="h-4 w-4 text-slate-400" />
-                </button>
-
-                {profileDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-56 rounded-lg bg-white py-1 shadow-lg border border-slate-200 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                    <div className="px-4 py-2 border-b border-slate-100">
-                      <p className="text-xs font-semibold text-slate-800">{user.name}</p>
-
-                      <p className="text-xs text-slate-500 truncate">{user.email}</p>
-
-                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700 capitalize">
-                        {user.role} workspace
-                      </span>
-                    </div>
-
-                    {user.role === 'candidate' && (
-                      <Link
-                        to="/profile"
-                        onClick={() => setProfileDropdownOpen(false)}
-                        className="flex items-center gap-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50"
-                      >
-                        <User className="h-4 w-4 text-slate-400" />
-                        Candidate Profile
-                      </Link>
-                    )}
-
-                    <button
-                      onClick={() => {
-                        setProfileDropdownOpen(false);
-                        logout();
-                        navigate('/login');
-                      }}
-                      className="w-full flex items-center gap-2 px-4 py-2 text-xs text-rose-600 hover:bg-rose-50 text-left transition-colors"
-                    >
-                      <LogOut className="h-4 w-4 text-rose-500" />
-                      Sign Out
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Link
-                  to="/login"
-                  className="px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
-                >
-                  Sign In
-                </Link>
-
-                <Link
-                  to="/register"
-                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg shadow-sm transition-colors"
-                >
-                  Sign Up
-                </Link>
-              </div>
-            )}
-
-            <div className="flex items-center md:hidden">
+              
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100"
+                className="lg:hidden p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800"
               >
                 {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
               </button>
             </div>
           </div>
         </div>
-      </div>
 
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-4 space-y-1">
-          {(!user || user.role === 'candidate') && (
-            <>
-              <Link
-                to="/jobs"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Find Jobs
-              </Link>
-
-              {user && (
-                <>
-                  <Link
-                    to="/applications"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    My Applications
-                  </Link>
-
-                  <Link
-                    to="/saved-jobs"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Saved Jobs
-                  </Link>
-
-                  <Link
-                    to="/profile"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Profile Builder
-                  </Link>
-                </>
-              )}
-            </>
-          )}
-
-          {user?.role === 'recruiter' && (
-            <>
-              <Link
-                to="/recruiter/dashboard"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Recruiter Dashboard
-              </Link>
-
-              <Link
-                to="/recruiter/jobs"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Manage Job Postings
-              </Link>
-
-              <Link
-                to="/recruiter/applicants"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Applicant Pipeline
-              </Link>
-            </>
-          )}
-
-          {user?.role === 'admin' && (
-            <>
-              <Link
-                to="/admin/analytics"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Platform Analytics
-              </Link>
-
-              <Link
-                to="/admin/jobs"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Job Moderation
-              </Link>
-
-              <Link
-                to="/admin/users"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium text-slate-700 hover:bg-slate-50"
-              >
-                User Directory
-              </Link>
-            </>
-          )}
-
-          {user && (
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                logout();
-                navigate('/login');
-              }}
-              className="w-full text-left px-3 py-2 rounded-md text-base font-medium text-rose-600 hover:bg-rose-50"
+        
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-t border-[#1E293B] bg-[#0B1020] px-4 pt-3 pb-6 space-y-2 shadow-2xl">
+            <Link
+              to="/"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3 py-2 rounded-xl text-sm font-semibold text-white hover:bg-slate-800"
             >
-              Sign Out
-            </button>
-          )}
-        </div>
-      )}
-    </header>
+              Home
+            </Link>
+            <Link
+              to="/jobs"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3 py-2 rounded-xl text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              Find Jobs
+            </Link>
+
+            {user ? (
+              <div className="pt-2 border-t border-slate-800 space-y-1">
+                <div className="px-3 py-1.5 text-xs text-slate-400 bg-slate-900 rounded-xl">
+                  Signed in as <strong className="text-white">{user.name}</strong> ({user.role})
+                </div>
+
+                {user.role === 'candidate' && (
+                  <>
+                    <Link
+                      to="/dashboard"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-sm font-medium text-white bg-slate-800 border border-slate-700/60"
+                    >
+                      Dashboard
+                    </Link>
+                    <Link
+                      to="/applications"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800"
+                    >
+                      My Applications
+                    </Link>
+                    <Link
+                      to="/profile"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800"
+                    >
+                      My Profile & Score
+                    </Link>
+                  </>
+                )}
+
+                {user.role === 'recruiter' && isRecruiterApproved && (
+                  <>
+                    <Link
+                      to="/recruiter/dashboard"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-sm font-medium text-white bg-slate-800 border border-slate-700/60"
+                    >
+                      Dashboard
+                    </Link>
+                    <Link
+                      to="/recruiter/applicants"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800"
+                    >
+                      Applicants
+                    </Link>
+                    <Link
+                      to="/recruiter/jobs"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800"
+                    >
+                      My Jobs
+                    </Link>
+                  </>
+                )}
+
+                {user.role === 'admin' && (
+                  <>
+                    <Link
+                      to="/admin/verifications"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800"
+                    >
+                      Recruiter Approvals
+                    </Link>
+                    <Link
+                      to="/admin/analytics"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-sm font-medium text-white bg-slate-800 border border-slate-700/60"
+                    >
+                      Platform Overview
+                    </Link>
+                  </>
+                )}
+
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    logout();
+                    navigate('/');
+                  }}
+                  className="w-full text-left px-3 py-2 text-sm font-semibold text-rose-400 hover:bg-rose-500/10 rounded-xl"
+                >
+                  Sign Out
+                </button>
+              </div>
+            ) : (
+              <div className="pt-2 border-t border-slate-800 flex gap-2">
+                <Link
+                  to="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 text-center py-2 text-sm font-semibold text-white border border-slate-700 rounded-xl"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  to="/register"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 text-center py-2 text-sm font-bold text-slate-950 bg-slate-100 rounded-xl border border-slate-200"
+                >
+                  Sign Up
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+      </header>
+
+      
+      <CommandPalette isOpen={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
+    </>
   );
 };
+
+export default Navbar;

@@ -1,38 +1,54 @@
 export const errorHandler = (err, req, res, next) => {
-  let error = { ...err };
-  error.message = err.message;
-
-  console.error(`[Error Handler] ${req.method} ${req.originalUrl}:`, err);
+  let statusCode = err.statusCode || 500;
+  let message = err.message || 'Internal Server Error';
+  let errors = null;
 
   if (err.name === 'CastError') {
-    const message = `Resource not found with id: ${err.value}`;
-    return res.status(404).json({ success: false, message });
+    statusCode = 404;
+    message = `Resource not found with ID: ${err.value}`;
   }
 
   if (err.code === 11000) {
-    let field = Object.keys(err.keyValue)[0];
-    let message = `Duplicate value entered for ${field}. It must be unique.`;
-    if (err.keyPattern && err.keyPattern.jobId && err.keyPattern.candidateId) {
+    statusCode = 409;
+    if (err.keyPattern?.jobId && err.keyPattern?.candidateId) {
       message = 'You have already applied for this job. Duplicate applications are not allowed.';
+    } else if (err.keyPattern?.email) {
+      message = 'An account with this email address already exists.';
+    } else if (err.keyPattern?.username) {
+      message = 'This public profile username is already claimed.';
+    } else {
+      const field = Object.keys(err.keyValue || {})[0] || 'field';
+      message = `Duplicate value entered for ${field}. It must be unique.`;
     }
-    return res.status(409).json({ success: false, message });
   }
 
   if (err.name === 'ValidationError') {
-    const messages = Object.values(err.errors).map((val) => val.message);
-    return res.status(400).json({ success: false, message: 'Validation Error', errors: messages });
+    statusCode = 400;
+    message = 'Validation failed. Please verify submitted fields.';
+    errors = Object.values(err.errors || {}).map((val) => val.message);
   }
 
   if (err.name === 'MulterError') {
+    statusCode = 400;
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(400).json({ success: false, message: 'File is too large. Maximum allowed size is 2MB.' });
+      message = 'File size exceeds the 5 MB limit. Please upload a smaller PDF.';
+    } else {
+      message = `File upload error: ${err.message}`;
     }
-    return res.status(400).json({ success: false, message: `Upload error: ${err.message}` });
   }
 
-  res.status(err.statusCode || 500).json({
+  if (err.message && err.message.includes('Only PDF documents')) {
+    statusCode = 400;
+  }
+
+  if (statusCode >= 500) {
+    console.error(`Error (${statusCode}) on ${req.method} ${req.originalUrl}:`, err);
+  }
+
+  res.status(statusCode).json({
     success: false,
-    message: error.message || 'Internal Server Error',
+    message,
+    ...(errors ? { errors } : {}),
     ...(process.env.NODE_ENV === 'development' ? { stack: err.stack } : {}),
   });
 };

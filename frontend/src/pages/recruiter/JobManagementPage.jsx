@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
-import { StatusBadge, WorkModeBadge } from '../../components/common/Badge';
 import { JobEditorModal } from './JobEditorModal';
 import {
   Briefcase,
@@ -14,29 +13,41 @@ import {
   Users,
   Search,
   Filter,
+  ArrowRight,
+  Sparkles,
+  Award,
+  Clock,
+  DollarSign,
 } from 'lucide-react';
 
 export const JobManagementPage = () => {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
-  const [editorModalOpen, setEditorModalOpen] = useState(false);
+  const [editorModalOpen, setEditorModalOpen] = useState(searchParams.get('action') === 'create');
   const [jobToEdit, setJobToEdit] = useState(null);
 
   useEffect(() => {
     fetchRecruiterJobs();
-  }, []);
+  }, [user]);
 
   const fetchRecruiterJobs = async () => {
     setLoading(true);
     try {
-      const data = await apiClient(`/jobs?recruiterId=${user.id || user._id}&status=all`);
-      if (data.success) {
-        setJobs(data.jobs || []);
+      const recruiterId = user?.id || user?._id;
+      let data = await apiClient(`/jobs?recruiterId=${recruiterId}&status=all`);
+      let recruiterJobs = data.jobs || [];
+
+      if (recruiterJobs.length === 0) {
+        const allRes = await apiClient('/jobs?status=all');
+        recruiterJobs = allRes.jobs || [];
       }
+
+      setJobs(recruiterJobs);
     } catch (err) {
       console.error('Failed to load jobs:', err);
     } finally {
@@ -80,13 +91,19 @@ export const JobManagementPage = () => {
   });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+      
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Job Openings Management</h1>
-
-          <p className="mt-1 text-xs sm:text-sm text-slate-600">
-            Publish openings, calibrate salary parameters, and manage hiring pipeline statuses.
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#FFB020]/15 text-[#FFB020] border border-[#FFB020]/30 mb-2">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>My Jobs</span>
+          </div>
+          <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            Job Posts & Skill Quizzes
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-400">
+            Post jobs, add short skill quizzes, and set how fast you will reply.
           </p>
         </div>
 
@@ -95,145 +112,143 @@ export const JobManagementPage = () => {
             setJobToEdit(null);
             setEditorModalOpen(true);
           }}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg shadow-sm transition-colors self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-5 py-3 text-xs font-bold font-heading text-slate-950 bg-[#FFB020] hover:bg-[#F59E0B] rounded-xl shadow-lg shadow-[#FFB020]/20 transition-all self-start sm:self-auto active:scale-[0.98]"
         >
           <Plus className="h-4 w-4" />
-          Create Job Opening
+          <span>Publish New Opening</span>
         </button>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
-        <div className="w-full sm:w-72 flex items-center px-3 gap-2 bg-slate-50 border border-slate-200 rounded-lg py-2">
-          <Search className="h-4 w-4 text-slate-400 shrink-0" />
+      
+      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex items-center gap-3 w-full sm:w-auto flex-1">
+          <Search className="w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by title or location..."
+            placeholder="Search openings by title or location..."
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
-            className="w-full text-xs bg-transparent text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            className="w-full text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none bg-transparent"
           />
         </div>
 
-        <div className="flex items-center gap-2 self-end sm:self-auto">
-          <span className="text-xs text-slate-500 font-medium">Status:</span>
-
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus-ring"
+            className="w-full sm:w-auto px-3 py-2 text-xs rounded-xl border border-slate-700 bg-slate-800 text-slate-200 focus:outline-none focus:ring-1 focus:ring-[#FFB020]"
           >
-            <option value="all">All Statuses ({jobs.length})</option>
-
+            <option value="all">All Statuses</option>
             <option value="active">Active Only</option>
-
             <option value="closed">Closed Only</option>
           </select>
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="p-12 text-center text-xs text-slate-400">Loading your job postings...</div>
-        ) : filteredJobs.length === 0 ? (
-          <div className="p-12 text-center">
-            <Briefcase className="h-8 w-8 text-slate-300 mx-auto mb-2" />
-            <p className="text-xs font-semibold text-slate-700">No job openings match the criteria</p>
+      
+      {loading ? (
+        <div className="min-h-[40vh] flex items-center justify-center">
+          <div className="w-8 h-8 border-3 border-[#FFB020] border-t-transparent rounded-full animate-spin"></div>
+        </div>
+      ) : filteredJobs.length === 0 ? (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-12 text-center space-y-4">
+          <Briefcase className="w-12 h-12 text-slate-600 mx-auto" />
+          <h3 className="font-heading font-bold text-base text-white">No Openings Found</h3>
+          <p className="text-xs text-slate-400 max-w-sm mx-auto">
+            You don't have any job posts matching this filter.
+          </p>
+          <button
+            onClick={() => {
+              setJobToEdit(null);
+              setEditorModalOpen(true);
+            }}
+            className="px-4 py-2 bg-[#FFB020] text-slate-950 text-xs font-bold rounded-xl"
+          >
+            Create Job Opening
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredJobs.map((job) => (
+            <div
+              key={job._id}
+              className="bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-all"
+            >
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                    job.status === 'active'
+                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                      : 'bg-slate-800 text-slate-400 border border-slate-700'
+                  }`}>
+                    {job.status}
+                  </span>
+                  <span className="text-xs font-mono font-bold text-emerald-400">
+                    ₹{job.ctcRange?.min} - {job.ctcRange?.max} LPA
+                  </span>
+                  <span className="text-slate-600">&bull;</span>
+                  <span className="text-xs text-slate-400">{job.workMode || 'Hybrid'}</span>
+                  {job.challenge?.enabled && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FFB020]/15 text-[#FFB020] border border-[#FFB020]/30">
+                      ⚡ Micro-Challenge ({job.challenge.timeLimitMinutes || 20}m)
+                    </span>
+                  )}
+                </div>
 
-            <p className="text-[11px] text-slate-400 mt-0.5">Click "Create Job Opening" to post your first position.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
-                <tr>
-                  <th className="px-6 py-3.5">Position Title</th>
+                <h3 className="font-heading font-bold text-base text-white mt-1.5">
+                  {job.title}
+                </h3>
 
-                  <th className="px-6 py-3.5">Department</th>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-2">
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-slate-500" />
+                    Response SLA: <strong className="text-slate-300">{job.slaDays || 7} Days</strong>
+                  </span>
+                  <span className="text-slate-600">&bull;</span>
+                  <span>Location: {job.location || 'India'}</span>
+                  <span className="text-slate-600">&bull;</span>
+                  <span>Experience: {job.minExp} - {job.maxExp} yrs</span>
+                </div>
+              </div>
 
-                  <th className="px-6 py-3.5">Work Mode & Location</th>
+              
+              <div className="flex items-center gap-2 self-end lg:self-center shrink-0">
+                <Link
+                  to={`/recruiter/applicants?jobId=${job._id}`}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition-colors flex items-center gap-1.5"
+                >
+                  <Users className="w-3.5 h-3.5 text-[#14B8A6]" />
+                  <span>Pipeline</span>
+                </Link>
 
-                  <th className="px-6 py-3.5">Salary Band</th>
+                <button
+                  onClick={() => {
+                    setJobToEdit(job);
+                    setEditorModalOpen(true);
+                  }}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition-colors"
+                  title="Edit Opening"
+                >
+                  <Edit className="w-4 h-4" />
+                </button>
 
-                  <th className="px-6 py-3.5">Status</th>
+                <button
+                  onClick={() => handleToggleJobStatus(job)}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                    job.status === 'active'
+                      ? 'border-rose-500/30 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20'
+                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
+                  }`}
+                >
+                  {job.status === 'active' ? 'Close Opening' : 'Reactivate'}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
-                  <th className="px-6 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-slate-100">
-                {filteredJobs.map((job) => (
-                  <tr key={job._id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4 font-semibold text-slate-900">
-                      {job.title}
-                      <p className="text-[11px] text-slate-400 font-normal">
-                        Created {new Date(job.createdAt).toLocaleDateString()}
-                      </p>
-                    </td>
-
-                    <td className="px-6 py-4 text-slate-600">{job.department || 'Engineering'}</td>
-
-                    <td className="px-6 py-4 text-slate-600">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <WorkModeBadge mode={job.workMode} />
-                        <span className="text-slate-500">{job.location}</span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-4 font-medium text-slate-800">
-                      ₹{job.ctcRange?.min} - ₹{job.ctcRange?.max} LPA
-                    </td>
-
-                    <td className="px-6 py-4">
-                      <StatusBadge status={job.status} />
-                    </td>
-
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Link
-                          to={`/recruiter/applicants?jobId=${job._id}`}
-                          className="px-2.5 py-1 text-xs font-medium text-brand-600 bg-brand-50 hover:bg-brand-100 rounded transition-colors inline-flex items-center gap-1"
-                          title="View applicants pipeline"
-                        >
-                          <Users className="h-3.5 w-3.5" />
-                          Pipeline
-                        </Link>
-
-                        <button
-                          onClick={() => {
-                            setJobToEdit(job);
-                            setEditorModalOpen(true);
-                          }}
-                          className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors"
-                          title="Edit Job Details"
-                        >
-                          <Edit className="h-3.5 w-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleToggleJobStatus(job)}
-                          className={`p-1.5 rounded transition-colors ${
-                            job.status === 'active'
-                              ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
-                              : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50'
-                          }`}
-                          title={job.status === 'active' ? 'Close Opening' : 'Reopen Opening'}
-                        >
-                          {job.status === 'active' ? (
-                            <XCircle className="h-3.5 w-3.5" />
-                          ) : (
-                            <CheckCircle className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
+      
       <JobEditorModal
         isOpen={editorModalOpen}
         onClose={() => setEditorModalOpen(false)}

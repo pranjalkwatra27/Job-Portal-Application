@@ -1,11 +1,13 @@
 import mongoose from 'mongoose';
 
 export const STAGE_FLOW = {
-  applied: ['shortlisted', 'rejected'],
+  applied: ['screening', 'shortlisted', 'rejected'],
+  screening: ['shortlisted', 'rejected'],
   shortlisted: ['interview', 'rejected'],
   interview: ['offered', 'rejected'],
-  offered: ['rejected'],
-  rejected: ['applied', 'shortlisted']
+  offered: ['hired', 'rejected'],
+  hired: [],
+  rejected: [],
 };
 
 const applicationSchema = new mongoose.Schema(
@@ -36,7 +38,7 @@ const applicationSchema = new mongoose.Schema(
     },
     stage: {
       type: String,
-      enum: ['applied', 'shortlisted', 'interview', 'offered', 'rejected'],
+      enum: ['applied', 'screening', 'shortlisted', 'interview', 'offered', 'hired', 'rejected'],
       default: 'applied',
       index: true,
     },
@@ -44,12 +46,20 @@ const applicationSchema = new mongoose.Schema(
       {
         stage: {
           type: String,
-          enum: ['applied', 'shortlisted', 'interview', 'offered', 'rejected'],
+          enum: ['applied', 'screening', 'shortlisted', 'interview', 'offered', 'hired', 'rejected'],
           required: true,
         },
         changedBy: {
           type: mongoose.Schema.Types.ObjectId,
           ref: 'User',
+        },
+        actorName: {
+          type: String,
+          default: 'System',
+        },
+        actorRole: {
+          type: String,
+          default: 'recruiter',
         },
         changedAt: {
           type: Date,
@@ -61,6 +71,76 @@ const applicationSchema = new mongoose.Schema(
         },
       },
     ],
+    challengeSubmission: {
+      completed: { type: Boolean, default: false },
+      score: { type: Number, default: 0 },
+      maxScore: { type: Number, default: 0 },
+      percentage: { type: Number, default: 0 },
+      passed: { type: Boolean, default: false },
+      timeTakenMinutes: { type: Number, default: 0 },
+      completedAt: { type: Date },
+      answers: [
+        {
+          questionId: String,
+          question: String,
+          selectedOption: Number,
+          correctOption: Number,
+          isCorrect: Boolean,
+          pointsAwarded: Number,
+        },
+      ],
+    },
+    matchAnalysis: {
+      score: { type: Number, default: 70 },
+      matchingSkills: [{ type: String }],
+      missingSkills: [{ type: String }],
+      experienceFit: {
+        type: String,
+        enum: ['Exact Fit', 'Strong Fit', 'Growth Opportunity', 'Overqualified'],
+        default: 'Strong Fit',
+      },
+      salaryFit: { type: String, default: 'Within Budget' },
+      summary: { type: String, default: '' },
+    },
+    slaDays: {
+      type: Number,
+      default: 7,
+    },
+    slaDeadline: {
+      type: Date,
+      index: true,
+    },
+    slaBreached: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    lastRecruiterActivityAt: {
+      type: Date,
+      default: Date.now,
+    },
+    interviewSlots: [
+      {
+        date: { type: String, required: true },
+        startTime: { type: String, required: true },
+        endTime: { type: String, required: true },
+        location: { type: String, default: 'Google Meet / Video Room' },
+        timezone: { type: String, default: 'IST (UTC+5:30)' },
+        selected: { type: Boolean, default: false },
+      },
+    ],
+    selectedInterviewSlot: {
+      date: String,
+      startTime: String,
+      endTime: String,
+      location: String,
+      timezone: String,
+      bookedAt: Date,
+    },
+    blindMasked: {
+      type: Boolean,
+      default: false,
+    },
     recruiterNotes: [
       {
         author: {
@@ -88,6 +168,16 @@ const applicationSchema = new mongoose.Schema(
 );
 
 applicationSchema.index({ jobId: 1, candidateId: 1 }, { unique: true });
+
+applicationSchema.pre('save', function (next) {
+  if (!this.slaDeadline && this.isNew) {
+    const days = this.slaDays || 7;
+    const deadline = new Date(this.createdAt || Date.now());
+    deadline.setDate(deadline.getDate() + days);
+    this.slaDeadline = deadline;
+  }
+  next();
+});
 
 applicationSchema.methods.canTransitionTo = function (nextStage) {
   if (this.stage === nextStage) return true;

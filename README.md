@@ -1,178 +1,151 @@
-# Candidex — Candidate Experience & Applicant Tracking System (ATS)
+# Pathlit — Job Portal & Applicant Tracking System (ATS)
 
-An enterprise-grade, two-sided Applicant Tracking System (ATS) and Job Portal connecting software candidates with high-growth engineering teams. Built with **React 18, Vite, Tailwind CSS (Nordic Deep Teal theme), Node.js, Express.js, MongoDB Atlas (Mongoose), Multer, and JWT with role-based access control**.
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![MongoDB](https://img.shields.io/badge/MongoDB-7%2B-47A248?logo=mongodb&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-7.2-DC382D?logo=redis&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![CI/CD](https://img.shields.io/badge/GitHub%20Actions-CI%2FCD-2088FF?logo=github-actions&logoColor=white)
 
----
+**Pathlit** is a full-stack, role-based **Job Portal & Applicant Tracking System** built with the MERN stack (MongoDB, Express.js, React 18, Node.js), featuring an **API Gateway & Service Discovery** layer, **Redis Cache-Aside** performance optimization, **Winston + Morgan** structured logging, **Server-Sent Events (SSE)** real-time notifications, **Docker & Docker Compose** containerization, and a **GitHub Actions CI/CD** pipeline.
 
-## 🚀 Live Demo & Seed Accounts
-
-The platform includes a built-in **1-Click Instant Persona Switcher** on the top navigation bar. You can instantly test all three roles:
-
-| Persona | Name | Email | Password | Primary Capabilities |
-| :--- | :--- | :--- | :--- | :--- |
-| **Candidate** | David Chen | `david.candidate@gmail.demo` | `Password123!` | Faceted job search, resume upload, 1-click apply, application pipeline tracker, profile builder (100% completion meter), saved jobs |
-| **Recruiter** | Sarah Jenkins | `sarah.recruiter@stripe.demo` | `Password123!` | Openings management, job creation/editing, candidate dossier review, IDOR-protected resume preview, stage transitions, recruiter notes |
-| **Platform Admin** | Alex Vance | `alex.admin@candidex.demo` | `Password123!` | Aggregation analytics (funnel stages, work mode breakdown), multi-tenant job moderation, user directory & status control |
+> **Academic Project:** Bachelor of Engineering (CSE) — BEE-II Project Proposal, **Chitkara University, Punjab**  
+> **Supervisor:** Ms. Anu Thind
 
 ---
 
-## 📚 Syllabus Alignment (Units 1–5)
+## Team Members
 
-This application strictly implements all topics specified across the Web Development Syllabus:
-
-### Unit 1: Web Fundamentals & JavaScript
-- **HTML5 & Semantic Structure**: Descriptive semantic tags (`<header>`, `<nav>`, `<main>`, `<aside>`, `<table>`, `<section>`).
-- **CSS3 & Tailwind Design System**: Curated Nordic Deep Teal & Mint palette (`#0d9488` teal, `#042f2e` forest, `#f8fafc` warm slate), clean typography (Google Fonts *Inter*), subtle border lines, accessible focus rings.
-- **JavaScript & ES6**: ES Modules (`import`/`export`), arrow functions, destructuring, spread/rest operators.
-- **Async JavaScript & Promises**: Asynchronous data fetching, `async/await`, custom centralized `fetch` API client.
-- **NPM & Node.js Basics**: Multi-package architecture (`package.json`, dependencies, scripts).
-
-### Unit 2: Node.js Fundamentals & Core Modules
-- **HTTP Module**: Native `http.createServer(app)` hosting the Express application.
-- **File System (`fs`) & Path**: Secure file system directory resolution and disk storage.
-- **Streams & Buffers**: Private resume streaming (`fs.createReadStream`) piped directly into HTTP response buffers for access-controlled downloads.
-- **Events & `EventEmitter`**: Custom `ApplicationEventEmitter` emitting `application:submitted`, `application:stageChanged`, and `job:statusUpdated` for audit logging and notifications.
-- **Error Handling**: Process-level unhandled rejection / uncaught exception listeners and central Express error middleware.
-
-### Unit 3 & 4: Frontend Development & UI/UX Polish
-- **React 18 & Vite**: Client-side routing with `react-router-dom` v6, reactive state, context providers (`AuthContext`).
-- **Polished UI/UX (Non-AI Human Product Design)**:
-  - Visual hierarchy, restrained shadows (`shadow-sm`), clear spacing.
-  - Interactive stage progress stepper (`Applied` ➔ `Shortlisted` ➔ `In Interview` ➔ `Offered`).
-  - Circular SVG Profile Completion scoring meter (0–100%).
-  - Skeleton loading states and informative empty states.
-
-### Unit 5: Express.js & REST APIs
-- **RESTful API Architecture**: Strict HTTP status codes (`200 OK`, `201 Created`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict`).
-- **Validation & Sanitization**: `express-validator` schema chains sanitizing and validating request payloads.
-- **Authentication & Security**:
-  - Passwords hashed using `bcryptjs` (salt rounds: 10).
-  - Stateless JSON Web Tokens (`jwt.sign`, `jwt.verify`) with expiration (`7d`).
-  - Role-based authorization middleware (`protect`, `authorizeRoles('candidate', 'recruiter', 'admin')`).
-- **File Uploads**: `multer` disk storage enforcing 2MB size cap and strict MIME-type whitelist (`application/pdf`, `.doc`, `.docx`).
-- **IDOR Prevention (Insecure Direct Object Reference)**:
-  - Secure signed file streaming endpoint `GET /api/files/:filename`.
-  - Verifies candidate ownership or recruiter job ownership before streaming private documents.
-- **MongoDB & Mongoose Compound Indexing**:
-  - Faceted search compound index on `{ role: 1, location: 1, minExp: 1 }`.
-  - Unique compound index on `{ jobId: 1, candidateId: 1 }` preventing duplicate applications at the database layer.
-  - State machine transition validation helper on application models.
-  - MongoDB Aggregation pipelines (`$group`, `$sum`) for recruitment funnel reporting.
+| S. No. | Name | Roll Number | Core Ownership |
+| :---: | :--- | :---: | :--- |
+| 1 | **Ayushi Upadhyay** | `2410990190` | Candidate Experience (Job Discovery, Hiring Rounds, Post-Apply Skill Test, My Applications) |
+| 2 | **Pranjal Kwatra** | `2410990659` | Admin Dashboard, Core Express API Gateway, SSE Real-Time Alerts & E2E Test Suite |
+| 3 | **Rupali Mangla** | `2410990702` | Recruiter ATS, Drag-and-Drop Kanban Board, Blind Hiring Mode & MongoDB Schemas |
+| 4 | **Taniksha** | `2410991822` | Match % Engine, Profile Score Formula, Secure PDF Resume Uploads & JWT/RBAC Security |
 
 ---
 
-## 🛠️ Project Structure
+## Key Features
 
-```
+### Candidate Workflow
+- **Job Search & Filters:** Search by title, role, location, work mode (`Remote`, `Hybrid`, `On-site`), salary range, and experience.
+- **Job Detail & Hiring Rounds:** View complete job descriptions, requirements, salary transparency, and step-by-step **Hiring Rounds** before applying.
+- **Role-Based Post-Apply Skill Test:** Immediately after submitting an application, candidates take a timed, role-specific skill quiz; scores are saved directly to their application and verified skill profile.
+- **My Applications:** Track live hiring status (`Applied` → `Shortlisted` → `Interview` → `Offered` / `Hired` / `Rejected`) with a 7-day response SLA.
+- **Secure Profile & Resume Upload:** Upload PDF resumes (validated by MIME type and 5 MB limit) and inspect your Profile Score breakdown.
+
+### Recruiter ATS
+- **Job Management:** Create, edit, and close job openings with transparent CTC ranges and custom skill quizzes.
+- **Applicant Board (Kanban & Table):** Move candidates across hiring stages with FSM transition validation, add private evaluation notes, and propose interview slots (`.ics` calendar export).
+- **Blind Hiring Mode:** Mask candidate names, emails, and institutions during initial screening to reduce bias.
+
+### Platform Admin
+- **Analytics & System Health:** MongoDB `$facet` aggregation pipelines for stage conversion funnels, recruiter SLA metrics, and audit logs.
+- **Job & Recruiter Approvals:** Approve or reject job postings and verify recruiter accounts (Admins moderate the platform and cannot post jobs).
+- **CSV Exports:** Export users and job reports securely.
+
+---
+
+## Architecture & DevOps
+
+- **API Gateway & Service Discovery** (`backend/src/middleware/apiGateway.js`, `backend/src/services/serviceRegistry.js`):
+  - Attaches `X-Request-Id`, `X-Gateway`, `X-Target-Service`, and `X-Response-Time` headers to every `/api/*` request.
+  - Exposes live service discovery and cache telemetry at `GET /api/gateway/services` and `GET /api/gateway/status`.
+- **Structured Logging** (`backend/src/utils/logger.js`, `backend/src/middleware/loggerMiddleware.js`):
+  - HTTP request logging via **Morgan** piped into **Winston** JSON transports (`backend/logs/combined.log`, `backend/logs/error.log`).
+- **Redis Caching & Cache Strategies** (`backend/src/utils/cache.js`):
+  - **Cache-Aside** for job listings and job details (`X-Cache: HIT | MISS`, `X-Cache-Strategy: cache-aside`) with automatic in-memory fallback when Redis is not running locally.
+  - **Write-Invalidate** automatically purges `jobs:*` cache keys whenever jobs are created, updated, or deleted.
+- **Docker & Docker Compose** (`docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`):
+  - Multi-stage production builds for backend (`node:20-alpine`) and frontend (`nginx:1.27-alpine` with `/api` reverse proxy), orchestrated with `mongo:7.0` and `redis:7.2-alpine`.
+- **CI/CD Pipeline** (`.github/workflows/ci-cd.yml`):
+  - Runs backend E2E tests against live MongoDB + Redis service containers, builds the Vite frontend bundle, builds Docker images, and triggers cloud deployment webhooks on `main`.
+
+---
+
+## Project Structure
+
+```text
+├── .github/workflows/
+│   └── ci-cd.yml                 # GitHub Actions CI/CD workflow
 ├── backend/
 │   ├── src/
-│   │   ├── config/
-│   │   │   └── db.js                 # Mongoose connection & event handlers
-│   │   ├── controllers/
-│   │   │   ├── adminController.js    # Aggregations, job moderation, user management
-│   │   │   ├── applicationController.js # State machine stage updates, duplicate checks
-│   │   │   ├── authController.js     # Register, JWT login, getMe, demo-login
-│   │   │   ├── jobController.js      # Faceted search, recruiter applicant viewer
-│   │   │   ├── profileController.js  # Profile builder, score calculation, bookmarks
-│   │   │   └── uploadController.js   # Multer handler & IDOR-safe streamFile
-│   │   ├── events/
-│   │   │   └── appEvents.js          # Node.js EventEmitter audit & notifications
-│   │   ├── middleware/
-│   │   │   ├── authMiddleware.js     # JWT token validation
-│   │   │   ├── errorHandler.js       # Central error middleware (CastError, 11000 duplicate)
-│   │   │   ├── loggerMiddleware.js   # HTTP timing & colored logging
-│   │   │   ├── roleMiddleware.js     # Role access guard (candidate/recruiter/admin)
-│   │   │   └── validatorMiddleware.js# express-validator result handler
-│   │   ├── models/
-│   │   │   ├── Application.js        # Compound unique index & state machine
-│   │   │   ├── CandidateProfile.js   # Indexed skills & completion score calculation
-│   │   │   ├── Job.js                # Compound search indexes & salary range
-│   │   │   └── User.js               # Password hashing & role definitions
-│   │   ├── routes/
-│   │   │   ├── adminRoutes.js
-│   │   │   ├── applicationRoutes.js
-│   │   │   ├── authRoutes.js
-│   │   │   ├── jobRoutes.js
-│   │   │   ├── profileRoutes.js
-│   │   │   └── uploadRoutes.js
-│   │   ├── scripts/
-│   │   │   └── seed.js               # Realistic data seeder for demo evaluation
-│   │   ├── utils/
-│   │   │   └── fileHandler.js        # Multer storage configuration
-│   │   └── server.js                 # HTTP server entry point
-│   ├── .env
-│   └── package.json
-│
+│   │   ├── config/               # MongoDB connection
+│   │   ├── controllers/          # Auth, Jobs, Applications, Profile, Admin, Notifications
+│   │   ├── middleware/           # API Gateway, Winston/Morgan Logger, JWT Auth, RBAC, Validation
+│   │   ├── models/               # Mongoose schemas (User, CandidateProfile, Job, Application, AuditLog)
+│   │   ├── routes/               # Express route modules + Gateway discovery routes
+│   │   ├── scripts/              # Database seeder (seed.js) & 16-case E2E test suite (testSuite.js)
+│   │   ├── services/             # Microservice registry
+│   │   └── utils/                # Winston logger, Redis cache-aside helper, Multer file handler
+│   ├── .env.example              # Development environment template
+│   ├── .env.production.example   # Cloud production environment template
+│   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── api/
-│   │   │   └── client.js             # Central fetch client with JWT injection
-│   │   ├── components/
-│   │   │   └── common/
-│   │   │       ├── Badge.jsx         # Status, Stage, and WorkMode badges
-│   │   │       ├── Modal.jsx         # Accessible modal dialog
-│   │   │       ├── Navbar.jsx        # Multi-role navigation & demo switcher
-│   │   │       └── SkeletonLoader.jsx# Shimmer skeleton loading components
-│   │   ├── context/
-│   │   │   └── AuthContext.jsx       # User state, JWT storage, role handlers
-│   │   ├── pages/
-│   │   │   ├── admin/
-│   │   │   │   └── AdminDashboard.jsx # Funnel analytics, job moderation, user list
-│   │   │   ├── auth/
-│   │   │   │   ├── LoginPage.jsx     # Login with 1-click evaluation buttons
-│   │   │   │   └── RegisterPage.jsx  # Role-specific registration
-│   │   │   ├── candidate/
-│   │   │   │   ├── JobSearchPage.jsx # Faceted search, quick apply, detail modal
-│   │   │   │   ├── MyApplicationsPage.jsx # Visual pipeline stepper tracker
-│   │   │   │   ├── ProfilePage.jsx   # Profile builder, skills chips, resume upload
-│   │   │   │   └── SavedJobsPage.jsx # Bookmarked openings
-│   │   │   └── recruiter/
-│   │   │       ├── ApplicantPipelinePage.jsx # Candidate dossier & stage switcher
-│   │   │       ├── JobEditorModal.jsx # Create / edit opening form
-│   │   │       ├── JobManagementPage.jsx # Postings list & status toggles
-│   │   │       └── RecruiterDashboard.jsx # Metrics & recent applicant activity
-│   │   ├── App.jsx                   # Role-guarded routes
-│   │   ├── index.css                 # Design system tokens & typography
-│   │   └── main.jsx
-│   ├── index.html
-│   ├── tailwind.config.js
-│   ├── vite.config.js
-│   └── package.json
-└── README.md
+│   │   ├── components/           # Navbar, CommandPalette, SkillChallengeModal, KanbanPipeline
+│   │   ├── context/              # AuthContext
+│   │   ├── pages/                # Candidate, Recruiter, Admin, Auth, and Landing pages
+│   │   └── utils/                # Role-based skill test generator
+│   ├── .env.example
+│   ├── Dockerfile
+│   └── nginx.conf
+└── docker-compose.yml
 ```
 
 ---
 
-## 🏃 Getting Started Locally
+## Quick Start (Local Development)
 
-### 1. Prerequisites
-- **Node.js**: v18.0.0 or higher
-- **MongoDB**: Local MongoDB community server (port `27017`) or MongoDB Atlas URI
+### Prerequisites
+- **Node.js 20+** and **npm**
+- **MongoDB** running locally on `127.0.0.1:27017` (or MongoDB Atlas URI)
+- **Redis** (optional locally — automatically falls back to in-memory cache if unavailable)
 
-### 2. Backend Setup
+### 1. Configure Environment
 ```bash
-cd backend
-npm install
-npm run seed     # Populates realistic demo jobs, candidates, and applications
-npm run dev      # Starts API server on http://localhost:5000
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
-### 3. Frontend Setup
+### 2. Install Dependencies & Seed Database
 ```bash
-cd frontend
-npm install
-npm run dev      # Starts Vite dev server on http://localhost:5173
+npm --prefix backend install
+npm --prefix frontend install
+npm --prefix backend run seed
 ```
 
-Open `http://localhost:5173` in your browser.
+### 3. Run Backend & Frontend
+```bash
+# Terminal 1 — Backend API Gateway (http://localhost:5000)
+npm --prefix backend run dev
+
+# Terminal 2 — Frontend Vite Dev Server (http://localhost:5173)
+npm --prefix frontend run dev
+```
+
+### 4. Run Automated E2E Tests
+```bash
+npm --prefix backend run test:e2e
+```
 
 ---
 
-## 🔐 Key Interview Discussion Points
+## Run with Docker Compose
 
-1. **How do you prevent duplicate job applications?**
-   - Rather than relying on a vulnerable "find-then-insert" race condition, we enforce a compound unique index on `{ jobId: 1, candidateId: 1 }` at the MongoDB database layer. Any concurrent duplicate submission immediately throws a clean code `11000` duplicate key error, which the central error middleware translates into an intelligible `409 Conflict` response.
-2. **What is IDOR and how is it prevented on resume downloads?**
-   - Insecure Direct Object Reference occurs when users guess file IDs or names to download arbitrary private files. We place resume downloads behind `GET /api/files/:filename`, protected by JWT authentication. Before streaming the document, the server verifies whether the requester is the candidate who owns the document, a recruiter who owns the job the candidate applied to, or a platform administrator.
-3. **How are recruitment stage transitions enforced?**
-   - Instead of allowing arbitrary status updates, the server models a finite state machine: `applied` ➔ `shortlisted` ➔ `interview` ➔ `offered` (or `rejected`). Invalid transitions (such as jumping straight from `applied` to `offered`) are rejected with `400 Bad Request`.
+```bash
+docker compose up --build
+```
+- **Frontend:** `http://localhost:5173`
+- **Backend API Gateway:** `http://localhost:5000/api/health`
+- **Service Discovery:** `http://localhost:5000/api/gateway/services`
+
+---
+
+## Demo Accounts (Quick Switch)
+
+| Role | Name | Email | Password |
+| :--- | :--- | :--- | :--- |
+| **Candidate** | Ayushi | `ayushi0190.becse24@chitkara.edu.in` | `Password123!` |
+| **Recruiter** | Rupali | `recruiter@pathlit.local` | `Password123!` |
+| **Admin** | Pranjal | `admin@pathlit.local` | `Password123!` |

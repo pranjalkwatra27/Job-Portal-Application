@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiClient } from '../../api/client';
+import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/common/Badge';
 import {
   Shield,
@@ -12,13 +14,33 @@ import {
   Search,
   TrendingUp,
   Award,
+  Sparkles,
+  ShieldCheck,
+  Building2,
+  Download,
+  AlertTriangle,
+  Clock,
+  Activity,
+  History,
+  FileText,
 } from 'lucide-react';
 
-export const AdminDashboard = () => {
-  const [activeTab, setActiveTab] = useState('analytics');
+export const AdminDashboard = ({ initialTab = 'analytics' }) => {
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   const [analytics, setAnalytics] = useState(null);
+  const [telemetry, setTelemetry] = useState(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(true);
+
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
 
   const [adminJobs, setAdminJobs] = useState([]);
   const [loadingJobs, setLoadingJobs] = useState(false);
@@ -28,23 +50,53 @@ export const AdminDashboard = () => {
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [userRoleFilter, setUserRoleFilter] = useState('all');
 
+  const [downloadingExport, setDownloadingExport] = useState(null);
+  const [recruiterVerifications, setRecruiterVerifications] = useState([]);
+  const [loadingVerifications, setLoadingVerifications] = useState(false);
+  const [rejectionReasons, setRejectionReasons] = useState({});
+
   useEffect(() => {
-    if (activeTab === 'analytics') fetchAnalytics();
-    else if (activeTab === 'jobs') fetchAdminJobs();
-    else if (activeTab === 'users') fetchAdminUsers();
+    if (activeTab === 'analytics' || activeTab === 'telemetry') {
+      fetchAnalyticsAndTelemetry();
+    } else if (activeTab === 'audit') {
+      fetchAuditLogs();
+    } else if (activeTab === 'jobs') {
+      fetchAdminJobs();
+    } else if (activeTab === 'users') {
+      fetchAdminUsers();
+    } else if (activeTab === 'verifications') {
+      fetchRecruiterVerifications();
+    }
   }, [activeTab]);
 
-  const fetchAnalytics = async () => {
+  const fetchAnalyticsAndTelemetry = async () => {
     setLoadingAnalytics(true);
     try {
-      const data = await apiClient('/admin/analytics');
-      if (data.success) {
-        setAnalytics(data.analytics);
-      }
+      const [anData, telData] = await Promise.all([
+        apiClient('/admin/analytics').catch(() => ({ analytics: null })),
+        apiClient('/admin/telemetry').catch(() => ({ telemetry: null })),
+      ]);
+
+      if (anData?.success) setAnalytics(anData.analytics);
+      if (telData?.success) setTelemetry(telData.telemetry);
     } catch (err) {
       console.error('Failed to load admin analytics:', err);
     } finally {
       setLoadingAnalytics(false);
+    }
+  };
+
+  const fetchAuditLogs = async () => {
+    setLoadingAuditLogs(true);
+    try {
+      const data = await apiClient('/admin/audit-logs');
+      if (data.success) {
+        setAuditLogs(data.auditLogs || []);
+      }
+    } catch (err) {
+      console.error('Failed to load audit logs:', err);
+    } finally {
+      setLoadingAuditLogs(false);
     }
   };
 
@@ -73,6 +125,49 @@ export const AdminDashboard = () => {
       console.error('Failed to load users:', err);
     } finally {
       setLoadingUsers(false);
+    }
+  };
+
+  const fetchRecruiterVerifications = async () => {
+    setLoadingVerifications(true);
+    try {
+      const data = await apiClient('/admin/recruiter-verifications?status=pending');
+      if (data.success) setRecruiterVerifications(data.recruiters || []);
+    } catch (err) {
+      console.error('Failed to load recruiter verification requests:', err);
+    } finally {
+      setLoadingVerifications(false);
+    }
+  };
+
+  const handleReviewRecruiter = async (recruiterId, status) => {
+    const reason = rejectionReasons[recruiterId] || '';
+    if (status === 'rejected' && !reason.trim()) {
+      alert('Add a short reason before rejecting this request.');
+      return;
+    }
+
+    try {
+      const res = await apiClient(`/admin/recruiter-verifications/${recruiterId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, reason }),
+      });
+      if (res.success) {
+        setRecruiterVerifications((prev) => prev.filter((recruiter) => recruiter._id !== recruiterId));
+      }
+    } catch (err) {
+      alert(`Could not update recruiter verification: ${err.message}`);
+    }
+  };
+
+  const handleViewCompanyDocument = async (recruiterId) => {
+    try {
+      await api.downloadAuthenticatedBlob(
+        `/admin/recruiter-verifications/${recruiterId}/document`,
+        'company-registration.pdf'
+      );
+    } catch (err) {
+      alert(`Could not open company document: ${err.message}`);
     }
   };
 
@@ -108,325 +203,495 @@ export const AdminDashboard = () => {
     }
   };
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-            <Shield className="h-6 w-6 text-brand-600" />
-            Platform Administration
-          </h1>
+  const handleExportCsv = async (type) => {
+    setDownloadingExport(type);
+    try {
+      const endpoint = type === 'users' ? '/admin/export/users.csv' : '/admin/export/jobs.csv';
+      const filename = `pathlit-${type}-${new Date().toISOString().split('T')[0]}.csv`;
+      await api.downloadAuthenticatedBlob(endpoint, filename);
+    } catch (err) {
+      alert(`Export failed: ${err.message}`);
+    } finally {
+      setDownloadingExport(null);
+    }
+  };
 
-          <p className="mt-1 text-xs sm:text-sm text-slate-600">
-            System governance, multi-tenant moderation, and aggregation metrics derived from MongoDB Atlas.
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+      
+      <div className="bg-slate-900/90 border border-slate-800 p-6 sm:p-8 rounded-3xl shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-6 backdrop-blur-sm">
+        <div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 mb-2">
+            <Shield className="w-3.5 h-3.5" />
+            <span>Pathlit Admin</span>
+          </div>
+          <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
+            Admin Dashboard
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-400">
+            Review hiring activity, manage jobs and users, and download reports.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-auto border border-slate-200">
+        
+        <div className="flex flex-wrap items-center gap-1.5 bg-slate-800 p-1.5 rounded-2xl border border-slate-700 self-start sm:self-auto">
           <button
             onClick={() => setActiveTab('analytics')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
+            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
               activeTab === 'analytics'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#FFB020] text-slate-950 shadow-md'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
-            <BarChart3 className="h-3.5 w-3.5" />
-            Analytics
+            <Activity className="h-3.5 w-3.5" />
+            <span>Overview</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('audit')}
+            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
+              activeTab === 'audit'
+                ? 'bg-[#FFB020] text-slate-950 shadow-md'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <History className="h-3.5 w-3.5" />
+            <span>Activity Log</span>
           </button>
 
           <button
             onClick={() => setActiveTab('jobs')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
+            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
               activeTab === 'jobs'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#FFB020] text-slate-950 shadow-md'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
             <Briefcase className="h-3.5 w-3.5" />
-            Job Moderation
+            <span>Jobs</span>
           </button>
 
           <button
             onClick={() => setActiveTab('users')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
+            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
               activeTab === 'users'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#FFB020] text-slate-950 shadow-md'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
             <Users className="h-3.5 w-3.5" />
-            User Directory
+            <span>Users</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('verifications')}
+            className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
+              activeTab === 'verifications'
+                ? 'bg-[#FFB020] text-slate-950 shadow-md'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>Recruiter Approvals</span>
           </button>
         </div>
       </div>
 
+      
+      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs text-slate-300">
+          <Download className="w-4 h-4 text-[#FFB020]" />
+          <span>Download reports:</span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => handleExportCsv('users')}
+            disabled={downloadingExport === 'users'}
+            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition-all flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5 text-indigo-400" />
+            <span>{downloadingExport === 'users' ? 'Exporting...' : 'Export Users.csv'}</span>
+          </button>
+
+          <button
+            onClick={() => handleExportCsv('jobs')}
+            disabled={downloadingExport === 'jobs'}
+            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition-all flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5 text-[#14B8A6]" />
+            <span>{downloadingExport === 'jobs' ? 'Exporting...' : 'Export Jobs.csv'}</span>
+          </button>
+        </div>
+      </div>
+
+      
       {activeTab === 'analytics' && (
         <div className="space-y-6">
           {loadingAnalytics ? (
-            <div className="p-12 text-center text-xs text-slate-400">Loading platform metrics...</div>
+            <div className="p-12 text-center text-xs text-slate-400">            Loading platform overview...</div>
           ) : analytics ? (
             <>
-
+              
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                  <span className="text-[11px] font-medium text-slate-500">Registered Users</span>
-
-                  <p className="text-xl font-bold text-slate-900 mt-1">{analytics.summary.totalUsers}</p>
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Users
+                  </span>
+                  <p className="font-heading text-2xl font-extrabold text-white mt-2">
+                    {analytics.summary.totalUsers}
+                  </p>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                  <span className="text-[11px] font-medium text-slate-500">Total Jobs</span>
-
-                  <p className="text-xl font-bold text-slate-900 mt-1">{analytics.summary.totalJobs}</p>
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Open Jobs
+                  </span>
+                  <p className="font-heading text-2xl font-extrabold text-emerald-400 mt-2">
+                    {analytics.summary.activeJobs}
+                  </p>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                  <span className="text-[11px] font-medium text-slate-500">Active Postings</span>
-
-                  <p className="text-xl font-bold text-emerald-600 mt-1">{analytics.summary.activeJobs}</p>
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Late Response Rate
+                  </span>
+                  <p className="font-heading text-2xl font-extrabold text-[#14B8A6] mt-2">
+                    {telemetry?.ghostingRate || '0.0%'}
+                  </p>
+                  <span className="text-[10px] text-slate-500 mt-0.5 block">Applications past the response deadline</span>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                  <span className="text-[11px] font-medium text-slate-500">Applications Handled</span>
-
-                  <p className="text-xl font-bold text-slate-900 mt-1">{analytics.summary.totalApplications}</p>
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Late Responses
+                  </span>
+                  <p className="font-heading text-2xl font-extrabold text-rose-400 mt-2">
+                    {telemetry?.slaBreachedCount || 0}
+                  </p>
+                  <span className="text-[10px] text-slate-500 mt-0.5 block">Automated alerts</span>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm col-span-2 lg:col-span-1">
-                  <span className="text-[11px] font-medium text-slate-500">Placement Offer Rate</span>
-
-                  <p className="text-xl font-bold text-brand-600 mt-1">{analytics.summary.placementRate}</p>
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-lg col-span-2 lg:col-span-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Offers & Hires
+                  </span>
+                  <p className="font-heading text-2xl font-extrabold text-[#FFB020] mt-2">
+                    {analytics.summary.placementRate}
+                  </p>
+                  <span className="text-[10px] text-slate-500 mt-0.5 block">Offer conversion</span>
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-5">
-                <h3 className="text-sm font-semibold text-slate-900 flex items-center justify-between">
-                  <span>Recruitment Funnel Pipeline (MongoDB Aggregation)</span>
-
-                  <span className="text-[11px] font-normal text-slate-400">Total: {analytics.summary.totalApplications} candidacies</span>
-                </h3>
+              
+              <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-lg space-y-6">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+                  <h3 className="font-heading text-base font-bold text-white flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#FFB020]" />
+                    <span>Applications by stage</span>
+                  </h3>
+                  <span className="text-xs text-slate-400">
+                    Total: <strong className="text-white">{analytics.summary.totalApplications}</strong> candidacies
+                  </span>
+                </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   {[
-                    { key: 'applied', label: '1. Applied', color: 'bg-slate-100 text-slate-800' },
-                    { key: 'shortlisted', label: '2. Shortlisted', color: 'bg-amber-50 text-amber-800' },
-                    { key: 'interview', label: '3. Interviewing', color: 'bg-blue-50 text-blue-800' },
-                    { key: 'offered', label: '4. Offer Given', color: 'bg-emerald-50 text-emerald-800' },
-                    { key: 'rejected', label: 'Archived/Rejected', color: 'bg-rose-50 text-rose-800' },
+                    { key: 'applied', label: '1. Applied', color: 'bg-slate-800/80 text-white border-slate-700' },
+                    { key: 'shortlisted', label: '2. Challenge Screened', color: 'bg-[#FFB020]/15 text-[#FFB020] border-[#FFB020]/30' },
+                    { key: 'interview', label: '3. Technical Interview', color: 'bg-[#14B8A6]/15 text-[#14B8A6] border-[#14B8A6]/30' },
+                    { key: 'offered', label: '4. Offer Extended', color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+                    { key: 'rejected', label: 'Rejected', color: 'bg-rose-500/15 text-rose-400 border-rose-500/30' },
                   ].map((stg) => {
                     const count = analytics.funnel[stg.key] || 0;
                     return (
-                      <div key={stg.key} className={`p-4 rounded-xl border border-slate-200/80 ${stg.color}`}>
-                        <span className="text-[11px] font-medium block">{stg.label}</span>
-
-                        <p className="text-2xl font-bold mt-1">{count}</p>
+                      <div key={stg.key} className={`p-4 rounded-2xl border ${stg.color}`}>
+                        <span className="text-[11px] font-bold block">{stg.label}</span>
+                        <p className="font-heading text-2xl font-extrabold mt-1">{count}</p>
                       </div>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
-                  <h4 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
-                    Work Mode Distribution
-                  </h4>
+              
+              {telemetry?.companyResponsiveness && (
+                <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-lg space-y-4">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                    <h4 className="font-heading text-sm font-bold text-white flex items-center gap-2">
+                      <Building2 className="w-4 h-4 text-[#14B8A6]" />
+                      <span>Company response rates</span>
+                    </h4>
+                    <span className="text-xs text-slate-400">Responses made before the deadline</span>
+                  </div>
 
-                  <div className="space-y-2">
-                    {analytics.workModes.map((wm) => (
-                      <div key={wm.name} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100">
-                        <span className="text-slate-700 font-medium">{wm.name} Openings</span>
-
-                        <span className="font-semibold text-slate-900">{wm.value} jobs</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {telemetry.companyResponsiveness.map((comp, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-between"
+                      >
+                        <div>
+                          <div className="text-xs font-bold text-white">{comp.name}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            {comp.isLightsOn ? 'Good response record' : 'Needs improvement'}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-heading font-extrabold text-sm text-[#FFB020]">
+                            {comp.responsivenessScore}%
+                          </span>
+                          <span className="block text-[10px] text-slate-500">Score</span>
+                        </div>
                       </div>
                     ))}
                   </div>
                 </div>
-
-                <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-3">
-                  <h4 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
-                    User Accounts by Role
-                  </h4>
-
-                  <div className="space-y-2">
-                    {analytics.userRoles.map((ur) => (
-                      <div key={ur.role} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100">
-                        <span className="capitalize text-slate-700 font-medium">{ur.role}s</span>
-
-                        <span className="font-semibold text-slate-900">{ur.count} accounts</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+              )}
             </>
           ) : null}
         </div>
       )}
 
-      {activeTab === 'jobs' && (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-700">Filter by Status:</span>
-
-            <select
-              value={jobStatusFilter}
-              onChange={(e) => {
-                const newStatus = e.target.value;
-                setJobStatusFilter(newStatus);
-                fetchAdminJobs(newStatus);
-              }}
-              className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 focus-ring"
-            >
-              <option value="all">All Jobs ({adminJobs.length})</option>
-
-              <option value="active">Active</option>
-
-              <option value="closed">Closed</option>
-            </select>
+      
+      {activeTab === 'audit' && (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-lg space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <h3 className="font-heading text-base font-bold text-white flex items-center gap-2">
+              <History className="w-4 h-4 text-[#FFB020]" />
+              <span>Recent Admin Activity</span>
+            </h3>
+            <span className="text-xs text-slate-400">
+              Recent changes made by platform administrators
+            </span>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
-                  <tr>
-                    <th className="px-6 py-3.5">Job Title</th>
-
-                    <th className="px-6 py-3.5">Company / Recruiter</th>
-
-                    <th className="px-6 py-3.5">Location</th>
-
-                    <th className="px-6 py-3.5">Status</th>
-
-                    <th className="px-6 py-3.5 text-right">Moderation Actions</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100">
-                  {adminJobs.map((j) => (
-                    <tr key={j._id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-6 py-4 font-semibold text-slate-900">{j.title}</td>
-
-                      <td className="px-6 py-4 text-slate-600">
-                        {j.company?.name}
-                        <p className="text-[11px] text-slate-400 font-normal">{j.recruiterId?.email}</p>
-                      </td>
-
-                      <td className="px-6 py-4 text-slate-600">{j.location}</td>
-
-                      <td className="px-6 py-4">
-                        <StatusBadge status={j.status} />
-                      </td>
-
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          {j.status !== 'active' ? (
-                            <button
-                              onClick={() => handleUpdateJobStatus(j._id, 'active')}
-                              className="px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded transition-colors"
-                            >
-                              Approve / Publish
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => handleUpdateJobStatus(j._id, 'closed')}
-                              className="px-2.5 py-1 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded transition-colors"
-                            >
-                              Close / Revoke
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {loadingAuditLogs ? (
+            <div className="p-8 text-center text-xs text-slate-400">Loading audit trail...</div>
+          ) : auditLogs.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">No audit log entries recorded yet.</div>
+          ) : (
+            <div className="space-y-2">
+              {auditLogs.map((log) => (
+                <div
+                  key={log._id}
+                  className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                      {log.action}
+                    </span>
+                    <span className="text-white font-medium">{log.details || log.targetType}</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-slate-400 text-[11px]">
+                    <span>By: <strong className="text-slate-300">{log.performedBy?.name || 'System'}</strong></span>
+                    <span>&bull;</span>
+                    <span>{new Date(log.createdAt).toLocaleString()}</span>
+                  </div>
+                </div>
+              ))}
             </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'verifications' && (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-lg space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-heading text-base font-bold text-white">Recruiter verification requests</h3>
+              <p className="text-xs text-slate-400 mt-1">Review the company registration PDF before enabling hiring access.</p>
+            </div>
+            <span className="text-xs text-slate-400">{recruiterVerifications.length} waiting</span>
+          </div>
+
+          {loadingVerifications ? (
+            <div className="p-8 text-center text-xs text-slate-400">Loading verification requests...</div>
+          ) : recruiterVerifications.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">No recruiter requests are waiting for review.</div>
+          ) : (
+            <div className="space-y-4">
+              {recruiterVerifications.map((recruiter) => (
+                <div key={recruiter._id} className="rounded-2xl border border-slate-700 bg-slate-800/50 p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                    <div>
+                      <h4 className="font-bold text-white">{recruiter.name} · {recruiter.company?.name}</h4>
+                      <p className="text-xs text-slate-400 mt-1">{recruiter.email}</p>
+                      {recruiter.company?.website && (
+                        <p className="text-xs text-slate-400 mt-1">{recruiter.company.website}</p>
+                      )}
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Submitted {recruiter.recruiterVerification?.submittedAt
+                          ? new Date(recruiter.recruiterVerification.submittedAt).toLocaleString()
+                          : 'date unavailable'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleViewCompanyDocument(recruiter._id)}
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-600 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                    >
+                      <FileText className="w-4 h-4 text-indigo-300" />
+                      View company PDF
+                    </button>
+                  </div>
+                  <textarea
+                    value={rejectionReasons[recruiter._id] || ''}
+                    onChange={(event) => setRejectionReasons((prev) => ({
+                      ...prev,
+                      [recruiter._id]: event.target.value,
+                    }))}
+                    maxLength={500}
+                    rows={2}
+                    placeholder="If rejecting, explain what needs to be corrected."
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-500"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleReviewRecruiter(recruiter._id, 'rejected')}
+                      className="px-3 py-2 rounded-xl bg-rose-500/15 text-rose-300 text-xs font-bold hover:bg-rose-500/25"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReviewRecruiter(recruiter._id, 'approved')}
+                      className="px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-300 text-xs font-bold hover:bg-emerald-500/25"
+                    >
+                      Approve recruiter
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      
+      {activeTab === 'jobs' && (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-lg space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+            <h3 className="font-heading text-base font-bold text-white">
+              All Jobs ({adminJobs.length})
+            </h3>
+            <div className="flex items-center gap-2">
+              <select
+                value={jobStatusFilter}
+                onChange={(e) => {
+                  setJobStatusFilter(e.target.value);
+                  fetchAdminJobs(e.target.value);
+                }}
+                className="px-3 py-1.5 text-xs rounded-xl border border-slate-700 bg-slate-800 text-white"
+              >
+                <option value="all">All Postings</option>
+                <option value="active">Active</option>
+                <option value="closed">Closed</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {adminJobs.map((job) => (
+              <div
+                key={job._id}
+                className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-white text-sm">{job.title}</span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                      job.status === 'active'
+                        ? 'bg-emerald-500/15 text-emerald-400'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}>
+                      {job.status}
+                    </span>
+                    {job.challenge?.enabled && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FFB020]/15 text-[#FFB020]">
+                        ⚡ Micro-Challenge
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-slate-400 mt-1">
+                    {job.company?.name || 'Company'} &bull; ₹{job.ctcRange?.min}-{job.ctcRange?.max} LPA &bull; SLA: {job.slaDays || 7}d
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleUpdateJobStatus(job._id, job.status === 'active' ? 'closed' : 'active')}
+                    className={`px-3 py-1.5 rounded-xl font-bold text-xs ${
+                      job.status === 'active'
+                        ? 'bg-rose-500/15 text-rose-400 hover:bg-rose-500/25'
+                        : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
+                    }`}
+                  >
+                    {job.status === 'active' ? 'Deactivate' : 'Approve & Activate'}
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
 
+      
       {activeTab === 'users' && (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-700">Filter by Role:</span>
-
+        <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-lg space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+            <h3 className="font-heading text-base font-bold text-white">
+              All Users ({adminUsers.length})
+            </h3>
             <select
               value={userRoleFilter}
               onChange={(e) => {
-                const newRole = e.target.value;
-                setUserRoleFilter(newRole);
-                fetchAdminUsers(newRole);
+                setUserRoleFilter(e.target.value);
+                fetchAdminUsers(e.target.value);
               }}
-              className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 focus-ring capitalize"
+              className="px-3 py-1.5 text-xs rounded-xl border border-slate-700 bg-slate-800 text-white"
             >
-              <option value="all">All Roles ({adminUsers.length})</option>
-
-              <option value="candidate">Candidate</option>
-
-              <option value="recruiter">Recruiter</option>
-
-              <option value="admin">Admin</option>
+              <option value="all">All Roles</option>
+              <option value="candidate">Candidates</option>
+              <option value="recruiter">Recruiters</option>
+              <option value="admin">Administrators</option>
             </select>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
-                  <tr>
-                    <th className="px-6 py-3.5">User</th>
+          <div className="space-y-2">
+            {adminUsers.map((u) => (
+              <div
+                key={u._id}
+                className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-white">{u.name}</span>
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                      {u.role}
+                    </span>
+                    {u.company?.name && (
+                      <span className="text-slate-400 text-[11px]">({u.company.name})</span>
+                    )}
+                  </div>
+                  <div className="text-slate-400 font-mono text-[11px] mt-0.5">{u.email}</div>
+                </div>
 
-                    <th className="px-6 py-3.5">Email</th>
-
-                    <th className="px-6 py-3.5">Assigned Role</th>
-
-                    <th className="px-6 py-3.5">Account Status</th>
-
-                    <th className="px-6 py-3.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100">
-                  {adminUsers.map((u) => (
-                    <tr key={u._id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-6 py-4 font-semibold text-slate-900">{u.name}</td>
-
-                      <td className="px-6 py-4 text-slate-600">{u.email}</td>
-
-                      <td className="px-6 py-4 capitalize font-medium text-slate-700">{u.role}</td>
-
-                      <td className="px-6 py-4">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
-                            u.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                          }`}
-                        >
-                          {u.isActive ? 'Active' : 'Suspended'}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-4 text-right">
-                        <button
-                          onClick={() => handleToggleUserStatus(u._id, u.isActive)}
-                          className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
-                            u.isActive
-                              ? 'text-rose-600 hover:bg-rose-50 border border-slate-200'
-                              : 'text-emerald-600 hover:bg-emerald-50 border border-slate-200'
-                          }`}
-                        >
-                          {u.isActive ? 'Deactivate' : 'Reactivate'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                <div className="flex items-center gap-2">
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                    u.isActive !== false ? 'text-emerald-400' : 'text-rose-400'
+                  }`}>
+                    {u.isActive !== false ? 'Active' : 'Suspended'}
+                  </span>
+                  <button
+                    onClick={() => handleToggleUserStatus(u._id, u.isActive !== false)}
+                    className="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-[11px]"
+                  >
+                    {u.isActive !== false ? 'Suspend' : 'Reinstate'}
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

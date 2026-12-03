@@ -84,13 +84,44 @@ const candidateProfileSchema = new mongoose.Schema(
         originalName: { type: String, required: true },
         url: { type: String, required: true },
         size: { type: Number },
-        mimeType: { type: String },
+        mimeType: { type: String, default: 'application/pdf' },
         uploadedAt: { type: Date, default: Date.now },
       },
     ],
-    profileCompletionScore: {
-      type: Number,
-      default: 0,
+    signalScore: {
+      total: { type: Number, default: 35 },
+      completeness: { type: Number, default: 20 },
+      verifiedSkills: { type: Number, default: 5 },
+      responsiveness: { type: Number, default: 10 },
+      challengeProficiency: { type: Number, default: 0 },
+    },
+    verifiedSkills: [
+      {
+        skill: { type: String, required: true },
+        verifiedAt: { type: Date, default: Date.now },
+        sourceJobTitle: { type: String, default: 'Micro-Challenge' },
+        score: { type: Number, default: 80 },
+      },
+    ],
+    careerJournal: [
+      {
+        id: { type: String, required: true },
+        company: { type: String, required: true },
+        role: { type: String, required: true },
+        stageReached: { type: String, default: 'applied' },
+        outcome: { type: String, enum: ['active', 'offer', 'rejection', 'withdrawn'], default: 'active' },
+        reflection: { type: String, required: true },
+        learnings: [{ type: String }],
+        loggedAt: { type: Date, default: Date.now },
+      },
+    ],
+    isPublic: {
+      type: Boolean,
+      default: true,
+    },
+    showResumePublicly: {
+      type: Boolean,
+      default: false,
     },
   },
   {
@@ -98,22 +129,39 @@ const candidateProfileSchema = new mongoose.Schema(
   }
 );
 
-candidateProfileSchema.methods.calculateCompletionScore = function () {
-  let score = 0;
-  if (this.headline && this.headline.trim().length > 5) score += 15;
-  if (this.bio && this.bio.trim().length > 20) score += 15;
-  if (this.skills && this.skills.length >= 3) score += 20;
-  if (this.education && this.education.length > 0) score += 15;
-  if (this.experience && this.experience.length > 0) score += 15;
-  if (this.resumes && this.resumes.length > 0) score += 15;
-  if (this.portfolioLinks && (this.portfolioLinks.github || this.portfolioLinks.linkedin || this.portfolioLinks.portfolio)) score += 5;
+candidateProfileSchema.methods.calculateSignalScore = function () {
+  let completeness = 0;
+  if (this.headline && this.headline.trim().length > 5) completeness += 6;
+  if (this.bio && this.bio.trim().length > 15) completeness += 6;
+  if (this.skills && this.skills.length >= 3) completeness += 6;
+  if (this.education && this.education.length > 0) completeness += 4;
+  if (this.experience && this.experience.length > 0) completeness += 4;
+  if (this.resumes && this.resumes.length > 0) completeness += 4;
+  completeness = Math.min(completeness, 30);
 
-  this.profileCompletionScore = Math.min(score, 100);
-  return this.profileCompletionScore;
+  const verifiedSkillsCount = this.verifiedSkills ? this.verifiedSkills.length : 0;
+  const verifiedSkills = Math.min(verifiedSkillsCount * 10, 35);
+
+  const responsiveness = 18;
+
+  const challengesTaken = this.verifiedSkills?.length || 0;
+  const challengeProficiency = Math.min(challengesTaken * 7.5, 15);
+
+  const total = Math.min(Math.round(completeness + verifiedSkills + responsiveness + challengeProficiency), 100);
+
+  this.signalScore = {
+    total,
+    completeness,
+    verifiedSkills,
+    responsiveness,
+    challengeProficiency,
+  };
+
+  return this.signalScore;
 };
 
 candidateProfileSchema.pre('save', function (next) {
-  this.calculateCompletionScore();
+  this.calculateSignalScore();
   next();
 });
 

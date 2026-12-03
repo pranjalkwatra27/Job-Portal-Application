@@ -1,0 +1,14 @@
+{
+  "name": "pathlit-root",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Pathlit Full-Stack Workspace",
+  "scripts": {
+    "dev": "npm --prefix backend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "seed": "npm --prefix backend run seed",
+    "test:e2e": "npm --prefix backend run test:e2e",
+    "start": "npm --prefix backend start"
+  }
+}

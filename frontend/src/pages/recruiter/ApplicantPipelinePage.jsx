@@ -1,497 +1,611 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { apiClient } from '../../api/client';
-import { useAuth } from '../../context/AuthContext';
-import { StageBadge } from '../../components/common/Badge';
-import { Modal } from '../../components/common/Modal';
 import {
   Users,
   Search,
   Filter,
-  FileText,
-  ExternalLink,
-  MessageSquare,
-  ChevronRight,
+  ArrowRight,
+  Download,
+  Calendar,
   CheckCircle2,
-  AlertCircle,
-  Briefcase,
+  XCircle,
   Clock,
   Sparkles,
-  ArrowRight,
+  MessageSquare,
+  ShieldCheck,
+  EyeOff,
+  Eye,
+  Kanban,
+  Table as TableIcon,
+  Plus,
 } from 'lucide-react';
+import { api, downloadAuthenticatedBlob } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import { StageBadge } from '../../components/common/Badge';
+import { Modal } from '../../components/common/Modal';
+import { KanbanPipeline } from '../../components/pipeline/KanbanPipeline';
 
-const STAGES = ['applied', 'shortlisted', 'interview', 'offered', 'rejected'];
+const STAGES = ['applied', 'screening', 'shortlisted', 'interview', 'offered', 'hired', 'rejected'];
 
 export const ApplicantPipelinePage = () => {
   const { user } = useAuth();
-  const [searchParams] = useSearchParams();
-  const initialJobId = searchParams.get('jobId') || 'all';
-
   const [jobs, setJobs] = useState([]);
+  const [selectedJobId, setSelectedJobId] = useState('all');
+  const [selectedStage, setSelectedStage] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [applicants, setApplicants] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const [selectedJobId, setSelectedJobId] = useState(initialJobId);
-  const [selectedStage, setSelectedStage] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState('kanban');
+
+  const [blindMode, setBlindMode] = useState(false);
 
   const [reviewApplicant, setReviewApplicant] = useState(null);
-  const [nextStage, setNextStage] = useState('');
+  const [targetStage, setTargetStage] = useState('');
   const [stageNote, setStageNote] = useState('');
-  const [isUpdatingStage, setIsUpdatingStage] = useState(false);
-  const [stageError, setStageError] = useState(null);
+  const [updatingStage, setUpdatingStage] = useState(false);
 
-  const [internalNote, setInternalNote] = useState('');
-  const [isAddingNote, setIsAddingNote] = useState(false);
+  const [newNote, setNewNote] = useState('');
+  const [addingNote, setAddingNote] = useState(false);
+
+  const [interviewModalOpen, setInterviewModalOpen] = useState(false);
+  const [proposeSlots, setProposeSlots] = useState([
+    { date: '2026-11-26', startTime: '14:00', endTime: '15:00', location: 'Pathlit Video Interview Room' },
+    { date: '2026-11-27', startTime: '11:00', endTime: '12:00', location: 'Pathlit Video Interview Room' },
+    { date: '2026-11-28', startTime: '16:00', endTime: '17:00', location: 'Pathlit Video Interview Room' },
+  ]);
+  const [submittingSlots, setSubmittingSlots] = useState(false);
 
   useEffect(() => {
-    fetchJobsAndApplicants();
-  }, []);
+    fetchPipelineData();
+  }, [user, blindMode]);
 
-  const fetchJobsAndApplicants = async () => {
+  const fetchPipelineData = async () => {
     setLoading(true);
     try {
-      const jobsRes = await apiClient(`/jobs?recruiterId=${user.id || user._id}&status=all`);
-      const recruiterJobs = jobsRes.jobs || [];
+      const recruiterId = user?.id || user?._id;
+      let jobsRes = await api.get(`/jobs?recruiterId=${recruiterId}&status=all`);
+      let recruiterJobs = jobsRes.jobs || [];
+
+      if (recruiterJobs.length === 0) {
+        const fallbackRes = await api.get('/jobs?status=all');
+        recruiterJobs = fallbackRes.jobs || [];
+      }
       setJobs(recruiterJobs);
 
       let allApplicants = [];
-      for (const j of recruiterJobs) {
+      for (const j of recruiterJobs.slice(0, 10)) {
         try {
-          const appRes = await apiClient(`/jobs/${j._id}/applicants`);
+          const appRes = await api.get(`/jobs/${j._id}/applicants?blindMode=${blindMode}`);
           if (appRes.success && appRes.applicants) {
-            allApplicants = [...allApplicants, ...appRes.applicants];
+            const mapped = appRes.applicants.map((a) => ({
+              ...a,
+              job: a.job || appRes.job,
+            }));
+            allApplicants = [...allApplicants, ...mapped];
           }
-        } catch (e) {
-        }
+        } catch (e) {}
       }
       setApplicants(allApplicants);
     } catch (err) {
-      console.error('Failed to load applicant pipeline:', err);
+      console.error('Failed to load applicants:', err);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleOpenReview = (applicant) => {
-    setReviewApplicant(applicant);
-    setNextStage(applicant.stage);
+  const handleOpenReview = (app) => {
+    setReviewApplicant(app);
+    setTargetStage(app.stage);
     setStageNote('');
-    setStageError(null);
-    setInternalNote('');
   };
 
-  const handleUpdateStage = async (e) => {
-    e.preventDefault();
-    if (!reviewApplicant) return;
+  const handleStageTransition = async () => {
+    if (!reviewApplicant || targetStage === reviewApplicant.stage) return;
 
-    setIsUpdatingStage(true);
-    setStageError(null);
-
+    setUpdatingStage(true);
     try {
-      const res = await apiClient(`/applications/${reviewApplicant._id}/stage`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          stage: nextStage,
-          note: stageNote || `Stage transitioned to ${nextStage}`,
-        }),
+      const res = await api.patch(`/applications/${reviewApplicant._id}/stage`, {
+        stage: targetStage,
+        note: stageNote || `Candidate transitioned to ${targetStage}`,
       });
 
       if (res.success) {
-        const updatedApp = res.application;
-
         setApplicants((prev) =>
-          prev.map((a) => (a._id === updatedApp._id ? { ...a, stage: updatedApp.stage, stageHistory: updatedApp.stageHistory } : a))
+          prev.map((a) => (a._id === reviewApplicant._id ? { ...a, stage: targetStage } : a))
         );
-        setReviewApplicant((prev) => ({
-          ...prev,
-          stage: updatedApp.stage,
-          stageHistory: updatedApp.stageHistory,
-        }));
+        setReviewApplicant(null);
       }
     } catch (err) {
-      setStageError(err.message || 'Stage transition failed.');
+      alert(`Stage transition failed: ${err.message}`);
     } finally {
-      setIsUpdatingStage(false);
+      setUpdatingStage(false);
     }
   };
 
-  const handleAddInternalNote = async (e) => {
+  const handleAddNote = async (e) => {
     e.preventDefault();
-    if (!internalNote.trim() || !reviewApplicant) return;
+    if (!newNote.trim() || !reviewApplicant) return;
 
-    setIsAddingNote(true);
+    setAddingNote(true);
     try {
-      const res = await apiClient(`/applications/${reviewApplicant._id}/notes`, {
-        method: 'POST',
-        body: JSON.stringify({ note: internalNote.trim() }),
+      const res = await api.post(`/applications/${reviewApplicant._id}/notes`, {
+        note: newNote.trim(),
       });
-
       if (res.success) {
-        setReviewApplicant((prev) => ({
-          ...prev,
+        setReviewApplicant({
+          ...reviewApplicant,
           recruiterNotes: res.notes,
-        }));
-        setApplicants((prev) =>
-          prev.map((a) => (a._id === reviewApplicant._id ? { ...a, recruiterNotes: res.notes } : a))
-        );
-        setInternalNote('');
+        });
+        setNewNote('');
       }
     } catch (err) {
-      alert(`Failed to add note: ${err.message}`);
+      alert(`Note error: ${err.message}`);
     } finally {
-      setIsAddingNote(false);
+      setAddingNote(false);
+    }
+  };
+
+  const handleViewResume = async (app) => {
+    try {
+      const filename = `${(app.candidateId?.name || 'Candidate').replace(/\s+/g, '_')}_Resume.pdf`;
+      await downloadAuthenticatedBlob(`/applications/${app._id}/resume`, filename);
+    } catch (err) {
+      alert(`Resume access error: ${err.message}`);
+    }
+  };
+
+  const handleProposeInterview = async (e) => {
+    e.preventDefault();
+    if (!reviewApplicant) return;
+
+    setSubmittingSlots(true);
+    try {
+      const res = await api.post(`/applications/${reviewApplicant._id}/interview-slots`, {
+        slots: proposeSlots,
+      });
+      if (res.success) {
+        alert('Interview slots dispatched to candidate! Stage updated to Interview.');
+        setInterviewModalOpen(false);
+        setReviewApplicant(null);
+        fetchPipelineData();
+      }
+    } catch (err) {
+      alert(`Failed to propose slots: ${err.message}`);
+    } finally {
+      setSubmittingSlots(false);
     }
   };
 
   const filteredApplicants = applicants.filter((app) => {
-    const matchesJob = selectedJobId === 'all' || app.jobId === selectedJobId || app.jobId?._id === selectedJobId;
+    const matchesJob = selectedJobId === 'all' || app.jobId === selectedJobId || app.job?._id === selectedJobId;
     const matchesStage = selectedStage === 'all' || app.stage === selectedStage;
-    const candidateName = app.candidateId?.name?.toLowerCase() || '';
-    const candidateEmail = app.candidateId?.email?.toLowerCase() || '';
-    const skills = app.candidateProfile?.skills?.map((s) => s.toLowerCase()) || [];
-    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      !q || candidateName.includes(q) || candidateEmail.includes(q) || skills.some((s) => s.includes(q));
-
+      !searchQuery ||
+      app.candidateId?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      app.job?.title?.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesJob && matchesStage && matchesSearch;
   });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Applicant Pipeline</h1>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+      
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#131D38] border border-[#1E293B] p-6 sm:p-8 rounded-3xl shadow-xl">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-widest text-[#FFB020] bg-[#FFB020]/15 px-3 py-1 rounded-md border border-[#FFB020]/25">
+            Pathlit Hiring Pipeline
+          </span>
+          <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-white mt-2 tracking-tight">
+            Applicant Pipeline
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-slate-400">
+            Track candidates across the live hiring path with anti-ghosting SLA monitors and blind evaluation mode.
+          </p>
+        </div>
 
-        <p className="mt-1 text-xs sm:text-sm text-slate-600">
-          Review candidate resumes, evaluate competency matches, and advance applications across hiring stages.
-        </p>
+        
+        <div className="flex items-center gap-3">
+          
+          <button
+            onClick={() => setBlindMode(!blindMode)}
+            className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all ${
+              blindMode
+                ? 'bg-purple-500/20 text-purple-300 border-purple-500/40 shadow-glow-amber'
+                : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+            }`}
+            title="Masks candidate name, photos, and universities during screening to eliminate unconscious bias"
+          >
+            {blindMode ? <EyeOff className="w-4 h-4 text-purple-400" /> : <Eye className="w-4 h-4 text-slate-400" />}
+            <span>Bias-Safe Mode: {blindMode ? 'ON' : 'OFF'}</span>
+          </button>
+
+          
+          <div className="flex items-center bg-slate-900 border border-slate-800 p-1 rounded-xl">
+            <button
+              onClick={() => setViewMode('kanban')}
+              className={`p-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+                viewMode === 'kanban' ? 'bg-[#FFB020] text-black font-extrabold' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Kanban className="w-3.5 h-3.5" />
+              <span>Board</span>
+            </button>
+            <button
+              onClick={() => setViewMode('table')}
+              className={`p-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+                viewMode === 'table' ? 'bg-[#FFB020] text-black font-extrabold' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <TableIcon className="w-3.5 h-3.5" />
+              <span>Table</span>
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
-        <div className="w-full md:w-72 flex items-center px-3 gap-2 bg-slate-50 border border-slate-200 rounded-lg py-2">
-          <Search className="h-4 w-4 text-slate-400 shrink-0" />
+      
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-[#0E152A] border border-[#1E293B]">
+        <div className="relative w-full sm:w-80">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search candidate name, email, or skill..."
+            placeholder="Search by candidate or job..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full text-xs bg-transparent text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-[#FFB020]"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-          <div className="flex items-center gap-1.5 text-xs text-slate-600">
-            <span>Job:</span>
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+          <select
+            value={selectedJobId}
+            onChange={(e) => setSelectedJobId(e.target.value)}
+            className="text-xs bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-[#FFB020]"
+          >
+            <option value="all">All Job Posts ({jobs.length})</option>
+            {jobs.map((j) => (
+              <option key={j._id} value={j._id}>
+                {j.title}
+              </option>
+            ))}
+          </select>
 
-            <select
-              value={selectedJobId}
-              onChange={(e) => setSelectedJobId(e.target.value)}
-              className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus-ring"
-            >
-              <option value="all">All Postings ({jobs.length})</option>
-
-              {jobs.map((j) => (
-                <option key={j._id} value={j._id}>
-                  {j.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1.5 text-xs text-slate-600">
-            <span>Stage:</span>
-
-            <select
-              value={selectedStage}
-              onChange={(e) => setSelectedStage(e.target.value)}
-              className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus-ring capitalize"
-            >
-              <option value="all">All Stages</option>
-
-              {STAGES.map((s) => (
-                <option key={s} value={s} className="capitalize">
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select
+            value={selectedStage}
+            onChange={(e) => setSelectedStage(e.target.value)}
+            className="text-xs bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-[#FFB020] capitalize"
+          >
+            <option value="all">All Stages</option>
+            {STAGES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="p-12 text-center text-xs text-slate-400">Loading candidates in pipeline...</div>
-        ) : filteredApplicants.length === 0 ? (
-          <div className="p-12 text-center">
-            <Users className="h-8 w-8 text-slate-300 mx-auto mb-2" />
-            <p className="text-xs font-semibold text-slate-700">No applicants match this criteria</p>
+      
+      {viewMode === 'kanban' ? (
+        <KanbanPipeline
+          applicants={filteredApplicants}
+          onSelectApplicant={handleOpenReview}
+          onMoveStage={(app, nextStage) => {
+            setReviewApplicant(app);
+            setTargetStage(nextStage);
+          }}
+        />
+      ) : (
 
-            <p className="text-[11px] text-slate-400 mt-0.5">Try resetting the stage filter or job selector.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
-                <tr>
-                  <th className="px-6 py-3.5">Candidate Name</th>
-
-                  <th className="px-6 py-3.5">Applied Position</th>
-
-                  <th className="px-6 py-3.5">Key Skills & Experience</th>
-
-                  <th className="px-6 py-3.5">Pipeline Stage</th>
-
-                  <th className="px-6 py-3.5">Applied On</th>
-
-                  <th className="px-6 py-3.5 text-right">Review</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-slate-100">
-                {filteredApplicants.map((app) => (
-                  <tr key={app._id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4 font-semibold text-slate-900">
-                      {app.candidateId?.name || 'Candidate'}
-                      <p className="text-[11px] text-slate-400 font-normal">{app.candidateId?.email}</p>
-                    </td>
-
-                    <td className="px-6 py-4 text-slate-600">
-                      {app.job?.title || 'Applied Role'}
-                    </td>
-
-                    <td className="px-6 py-4">
-                      <div className="flex flex-wrap gap-1 max-w-xs">
-                        {app.candidateProfile?.skills?.slice(0, 3).map((sk) => (
-                          <span
-                            key={sk}
-                            className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded text-[10px] font-medium"
-                          >
-                            {sk}
-                          </span>
-                        ))}
-                        <span className="text-[10px] text-slate-400 self-center">
-                          {app.candidateProfile?.experienceYears || 0} yrs exp
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-4">
-                      <StageBadge stage={app.stage} />
-                    </td>
-
-                    <td className="px-6 py-4 text-slate-500">
-                      {new Date(app.createdAt).toLocaleDateString()}
-                    </td>
-
-                    <td className="px-6 py-4 text-right">
-                      <button
-                        onClick={() => handleOpenReview(app)}
-                        className="px-3 py-1.5 text-xs font-semibold text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition-colors inline-flex items-center gap-1"
-                      >
-                        Review
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </td>
+        <div className="bg-[#131D38] border border-[#1E293B] rounded-3xl shadow-xl overflow-hidden">
+          {loading ? (
+            <div className="p-12 text-center text-xs text-slate-400">Loading applicants...</div>
+          ) : filteredApplicants.length === 0 ? (
+            <div className="p-12 text-center text-xs text-slate-400 space-y-2">
+              <Users className="h-10 w-10 text-slate-600 mx-auto" />
+              <p className="font-bold text-white">No applicants matching filter criteria.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#0B1020] border-b border-[#1E293B] text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+                  <tr>
+                    <th className="py-4 px-6">Candidate</th>
+                    <th className="py-4 px-4">Job Post</th>
+                    <th className="py-4 px-4">Stage</th>
+                    <th className="py-4 px-4">Score & Match</th>
+                    <th className="py-4 px-4">Reply Timer</th>
+                    <th className="py-4 px-6 text-right">Profile</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                </thead>
 
+                <tbody className="divide-y divide-[#1E293B]">
+                  {filteredApplicants.map((app) => (
+                    <tr key={app._id} className="hover:bg-slate-900/60 transition-colors">
+                      <td className="py-4 px-6">
+                        <p className="font-bold text-white">{app.candidateId?.name || 'Candidate'}</p>
+                        <p className="text-[11px] text-slate-400">{app.candidateId?.email}</p>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <p className="font-semibold text-white">{app.job?.title || 'Job Opening'}</p>
+                        <p className="text-[11px] text-slate-400">{app.job?.company?.name || 'Company'}</p>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <StageBadge stage={app.stage} />
+                      </td>
+
+                      <td className="py-4 px-4 text-slate-200">
+                        {app.matchAnalysis?.score ? (
+                          <span className="font-bold text-[#FFB020]">{app.matchAnalysis.score}% Match</span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                        {app.challengeSubmission?.completed && (
+                          <span className="block text-[10px] text-teal-400 font-medium">
+                            Proof: {app.challengeSubmission.percentage}%
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="py-4 px-4">
+                        {app.slaBreached ? (
+                          <span className="text-rose-400 font-bold text-[11px]">Breached</span>
+                        ) : app.slaRemainingHours !== undefined ? (
+                          <span className="text-slate-300 font-mono text-[11px]">{app.slaRemainingHours}h</span>
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
+                      </td>
+
+                      <td className="py-4 px-6 text-right">
+                        <button
+                          onClick={() => handleOpenReview(app)}
+                          className="px-3.5 py-1.5 text-xs font-bold font-heading text-black bg-[#FFB020] hover:bg-amber-400 rounded-xl shadow-glow-amber transition-all"
+                        >
+                          Inspect
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      
       <Modal
         isOpen={!!reviewApplicant}
         onClose={() => setReviewApplicant(null)}
-        title={`Candidate Dossier: ${reviewApplicant?.candidateId?.name || 'Applicant'}`}
+        title="Candidate Profile & Hiring Stage"
         maxWidth="max-w-3xl"
       >
         {reviewApplicant && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div className="space-y-6 text-left">
+            
+            <div className="p-4 rounded-2xl bg-[#0E152A] border border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-slate-900">{reviewApplicant.candidateId?.name}</p>
-
-                <p className="text-xs text-slate-500">
-                  {reviewApplicant.candidateId?.email} &bull; {reviewApplicant.candidateProfile?.phone || 'No phone provided'}
-                </p>
-
-                <p className="text-xs text-slate-600 mt-1 italic">
-                  "{reviewApplicant.candidateProfile?.headline || 'Candidate'}"
+                <div className="flex items-center gap-2">
+                  <h3 className="font-heading font-bold text-base text-white">
+                    {reviewApplicant.candidateId?.name}
+                  </h3>
+                  {reviewApplicant.blindMasked && (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300">
+                      Blind Reviewed
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400">
+                  Applied for <strong className="text-white">{reviewApplicant.job?.title}</strong>
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 self-start sm:self-auto">
-                {reviewApplicant.resumeUrl && (
-                  <a
-                    href={reviewApplicant.resumeUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-sm transition-colors"
-                  >
-                    <FileText className="h-3.5 w-3.5" />
-                    Open Resume Document
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
+              
+              <button
+                type="button"
+                onClick={() => handleViewResume(reviewApplicant)}
+                className="px-3 py-1.5 rounded-xl border border-teal-500/30 text-teal-300 bg-teal-500/10 hover:bg-teal-500/20 text-xs font-bold flex items-center gap-1.5 transition-all self-start sm:self-auto"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Stream Verified PDF</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs">
-              <div>
-                <span className="text-slate-400 block text-[11px]">Experience</span>
-
-                <strong className="text-slate-800">{reviewApplicant.candidateProfile?.experienceYears || 0} Years</strong>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[11px]">Expected CTC</span>
-
-                <strong className="text-slate-800">₹{reviewApplicant.candidateProfile?.expectedCtc || 'Not specified'} LPA</strong>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[11px]">Notice Period</span>
-
-                <strong className="text-slate-800">{reviewApplicant.candidateProfile?.noticePeriod || '30 Days'}</strong>
-              </div>
-
-              <div>
-                <span className="text-slate-400 block text-[11px]">Current Stage</span>
-
-                <div className="mt-0.5"><StageBadge stage={reviewApplicant.stage} /></div>
-              </div>
-            </div>
-
-            {reviewApplicant.coverNote && (
-              <div className="bg-amber-50/50 border border-amber-200/60 rounded-xl p-4 text-xs text-amber-900">
-                <span className="font-semibold block mb-1">Candidate Cover Note:</span>
-
-                <p className="italic leading-relaxed">"{reviewApplicant.coverNote}"</p>
-              </div>
-            )}
-
-            {reviewApplicant.candidateProfile?.skills && (
-              <div>
-                <h4 className="text-xs font-semibold text-slate-800 uppercase tracking-wider mb-2">
-                  Skills & Technical Keywords
-                </h4>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {reviewApplicant.candidateProfile.skills.map((sk) => (
-                    <span
-                      key={sk}
-                      className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-md text-xs font-medium border border-slate-200"
-                    >
-                      {sk}
+            
+            {reviewApplicant.matchAnalysis && (
+              <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-heading font-bold text-white flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#FFB020]" />
+                    Explainable Match Analysis
+                  </span>
+                  <span className="font-mono font-bold text-[#FFB020] text-sm">
+                    {reviewApplicant.matchAnalysis.score}% Match
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {reviewApplicant.matchAnalysis.summary}
+                </p>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {reviewApplicant.matchAnalysis.matchingSkills?.map((ms, idx) => (
+                    <span key={idx} className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-teal-500/20 text-teal-300">
+                      ✓ {ms}
+                    </span>
+                  ))}
+                  {reviewApplicant.matchAnalysis.missingSkills?.map((ms, idx) => (
+                    <span key={idx} className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-800 text-slate-400">
+                      - {ms}
                     </span>
                   ))}
                 </div>
               </div>
             )}
 
-            <form onSubmit={handleUpdateStage} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-              <h4 className="text-xs font-semibold text-slate-900 uppercase tracking-wider flex items-center justify-between">
-                <span>Update Application Stage</span>
+            
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                Move Candidate Along the Path (FSM Pipeline)
+              </label>
 
-                <span className="text-[11px] text-slate-400 font-normal">State machine enforced server-side</span>
-              </h4>
-
-              {stageError && (
-                <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>{stageError}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">New Stage</label>
-
-                  <select
-                    value={nextStage}
-                    onChange={(e) => setNextStage(e.target.value)}
-                    className="w-full text-xs border border-slate-200 rounded-lg p-2 focus-ring bg-slate-50 capitalize"
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {STAGES.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setTargetStage(st)}
+                    className={`p-2.5 rounded-xl text-xs font-bold capitalize transition-all border ${
+                      targetStage === st
+                        ? 'bg-[#FFB020] text-black border-[#FFB020] shadow-glow-amber'
+                        : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700'
+                    }`}
                   >
-                    {STAGES.map((s) => (
-                      <option key={s} value={s} className="capitalize">
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Transition Note</label>
-
-                  <input
-                    type="text"
-                    value={stageNote}
-                    onChange={(e) => setStageNote(e.target.value)}
-                    placeholder="e.g. Cleared coding challenge with 100% score"
-                    className="w-full text-xs border border-slate-200 rounded-lg p-2 focus-ring"
-                  />
-                </div>
+                    {st}
+                  </button>
+                ))}
               </div>
 
-              <div className="flex justify-end pt-1">
+              <textarea
+                rows={2}
+                placeholder="Optional feedback note for candidate timeline..."
+                value={stageNote}
+                onChange={(e) => setStageNote(e.target.value)}
+                className="w-full p-2.5 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500"
+              />
+
+              <div className="flex items-center justify-between pt-2">
                 <button
-                  type="submit"
-                  disabled={isUpdatingStage || nextStage === reviewApplicant.stage}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg shadow-sm transition-colors"
+                  type="button"
+                  onClick={() => setInterviewModalOpen(true)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-sky-400 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 transition-all flex items-center gap-1.5"
                 >
-                  {isUpdatingStage ? 'Saving...' : 'Confirm Stage Change'}
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Propose Interview Slots</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={updatingStage || targetStage === reviewApplicant.stage}
+                  onClick={handleStageTransition}
+                  className="px-5 py-2.5 rounded-xl font-heading text-xs font-bold text-black bg-[#FFB020] hover:bg-amber-400 disabled:opacity-40 shadow-glow-amber transition-all"
+                >
+                  {updatingStage ? 'Transitioning...' : `Confirm Move to ${targetStage.toUpperCase()}`}
                 </button>
               </div>
-            </form>
+            </div>
 
+            
             <div className="space-y-3">
-              <h4 className="text-xs font-semibold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                <MessageSquare className="h-3.5 w-3.5 text-brand-600" />
-                Internal Evaluation Notes ({reviewApplicant.recruiterNotes?.length || 0})
+              <h4 className="font-heading font-bold text-xs text-white uppercase tracking-wider flex items-center gap-1.5">
+                <MessageSquare className="w-4 h-4 text-[#FFB020]" />
+                Internal Evaluation Notes
               </h4>
 
-              {reviewApplicant.recruiterNotes && reviewApplicant.recruiterNotes.length > 0 ? (
-                <div className="space-y-2 max-h-40 overflow-y-auto">
-                  {reviewApplicant.recruiterNotes.map((noteItem, nIdx) => (
-                    <div
-                      key={nIdx}
-                      className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-1"
-                    >
-                      <div className="flex items-center justify-between text-slate-400 text-[10px]">
-                        <strong className="text-slate-700">{noteItem.authorName}</strong>
-
-                        <span>{new Date(noteItem.createdAt).toLocaleString()}</span>
-                      </div>
-
-                      <p className="text-slate-800">{noteItem.note}</p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-400 italic">No internal feedback added yet.</p>
-              )}
-
-              <form onSubmit={handleAddInternalNote} className="flex gap-2">
+              <form onSubmit={handleAddNote} className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="Add internal feedback note (e.g. strong system design, recommended for L5)..."
-                  value={internalNote}
-                  onChange={(e) => setInternalNote(e.target.value)}
-                  className="flex-1 text-xs border border-slate-200 rounded-lg p-2 focus-ring"
+                  placeholder="Append internal hiring note..."
+                  value={newNote}
+                  onChange={(e) => setNewNote(e.target.value)}
+                  className="flex-1 p-2.5 text-xs bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500"
                 />
                 <button
                   type="submit"
-                  disabled={isAddingNote || !internalNote.trim()}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-lg transition-colors"
+                  disabled={addingNote || !newNote.trim()}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-black bg-[#FFB020] hover:bg-amber-400 disabled:opacity-40"
                 >
-                  {isAddingNote ? 'Saving...' : 'Add Note'}
+                  Post Note
                 </button>
               </form>
+
+              <div className="space-y-2 max-h-40 overflow-y-auto">
+                {reviewApplicant.recruiterNotes?.map((n, idx) => (
+                  <div key={idx} className="p-3 bg-slate-900 border border-slate-800 rounded-xl text-xs">
+                    <p className="text-slate-200">{n.note}</p>
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      — {n.authorName} ({new Date(n.createdAt).toLocaleDateString()})
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
       </Modal>
+
+      
+      <Modal
+        isOpen={interviewModalOpen}
+        onClose={() => setInterviewModalOpen(false)}
+        title="Propose Interview Slots (Anti-Ghosting Integration)"
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleProposeInterview} className="space-y-4 text-left">
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Provide up to 3 time slots. The candidate chooses one and both of you receive an automated calendar invite with .ics download.
+          </p>
+
+          <div className="space-y-3">
+            {proposeSlots.map((slot, idx) => (
+              <div key={idx} className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                <span className="text-[11px] font-bold text-[#FFB020]">Slot #{idx + 1}</span>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="date"
+                    value={slot.date}
+                    onChange={(e) => {
+                      const updated = [...proposeSlots];
+                      updated[idx].date = e.target.value;
+                      setProposeSlots(updated);
+                    }}
+                    className="p-2 text-xs bg-slate-800 border border-slate-700 rounded-lg text-white"
+                  />
+                  <input
+                    type="time"
+                    value={slot.startTime}
+                    onChange={(e) => {
+                      const updated = [...proposeSlots];
+                      updated[idx].startTime = e.target.value;
+                      setProposeSlots(updated);
+                    }}
+                    className="p-2 text-xs bg-slate-800 border border-slate-700 rounded-lg text-white"
+                  />
+                  <input
+                    type="time"
+                    value={slot.endTime}
+                    onChange={(e) => {
+                      const updated = [...proposeSlots];
+                      updated[idx].endTime = e.target.value;
+                      setProposeSlots(updated);
+                    }}
+                    className="p-2 text-xs bg-slate-800 border border-slate-700 rounded-lg text-white"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setInterviewModalOpen(false)}
+              className="px-4 py-2 text-xs text-slate-400 hover:text-white"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submittingSlots}
+              className="px-5 py-2.5 rounded-xl font-heading text-xs font-bold text-black bg-[#FFB020] hover:bg-amber-400 transition-all shadow-glow-amber"
+            >
+              {submittingSlots ? 'Sending...' : 'Dispatch Slots to Candidate'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };
+
+export default ApplicantPipelinePage;
