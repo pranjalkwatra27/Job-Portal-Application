@@ -50,7 +50,7 @@ jobs:
       - name: Install backend dependencies
         run: npm ci
 
-      - name: Seed database & run E2E test suite
+      - name: Seed database, start API server & run E2E test suite
         env:
           PORT: 5000
           NODE_ENV: test
@@ -61,6 +61,14 @@ jobs:
           DEMO_MODE: "true"
         run: |
           npm run seed
+          nohup npm start > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5000/api/health > /dev/null; then
+              echo "Backend API is ready"
+              break
+            fi
+            sleep 1
+          done
           npm run test:e2e
 
   frontend-ci:
