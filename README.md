@@ -9,19 +9,6 @@
 
 **Pathlit** is a full-stack, role-based **Job Portal & Applicant Tracking System** built with the MERN stack (MongoDB, Express.js, React 18, Node.js), featuring an **API Gateway & Service Discovery** layer, **Redis Cache-Aside** performance optimization, **Winston + Morgan** structured logging, **Server-Sent Events (SSE)** real-time notifications, **Docker & Docker Compose** containerization, and a **GitHub Actions CI/CD** pipeline.
 
-> **Academic Project:** Bachelor of Engineering (CSE) — BEE-II Project Proposal, **Chitkara University, Punjab**  
-> **Supervisor:** Ms. Anu Thind
-
----
-
-## Team Members
-
-| S. No. | Name | Roll Number | Core Ownership |
-| :---: | :--- | :---: | :--- |
-| 1 | **Ayushi Upadhyay** | `2410990190` | Candidate Experience (Job Discovery, Hiring Rounds, Post-Apply Skill Test, My Applications) |
-| 2 | **Pranjal Kwatra** | `2410990659` | Admin Dashboard, Core Express API Gateway, SSE Real-Time Alerts & E2E Test Suite |
-| 3 | **Rupali Mangla** | `2410990702` | Recruiter ATS, Drag-and-Drop Kanban Board, Blind Hiring Mode & MongoDB Schemas |
-| 4 | **Taniksha** | `2410991822` | Match % Engine, Profile Score Formula, Secure PDF Resume Uploads & JWT/RBAC Security |
 
 ---
 
